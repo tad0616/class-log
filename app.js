@@ -61,7 +61,7 @@
       logs: [],
       ai: {
         apiKey: '',
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         maxChars: 80,
         tone: 'sandwich',
         anonymize: true
@@ -847,7 +847,7 @@
     if (!apiKey) {
       throw new Error('請先到「設定」頁面填入 Gemini API Key');
     }
-    const model = (state.ai.model || 'gemini-3.8-flash').trim();
+    const model = (state.ai.model || 'gemini-4-hydrogen').trim();
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
     const res = await fetch(endpoint, {
@@ -998,7 +998,7 @@
     document.getElementById('settingGradeLevel').value = state.gradeLevel || '';
     document.getElementById('settingClassCode').value = state.classCode || '';
     document.getElementById('settingApiKey').value = state.ai.apiKey || '';
-    document.getElementById('settingModel').value = state.ai.model || 'gemini-3.8-flash';
+    document.getElementById('settingModel').value = state.ai.model || 'gemini-4-hydrogen';
     renderTagEditors();
   }
 
