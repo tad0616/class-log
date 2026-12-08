@@ -598,52 +598,117 @@
   function setupVoiceInput() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const btn = document.getElementById('btnVoiceInput');
+    const dialog = document.getElementById('logDialog');
     if (!SpeechRecognition) return;
 
     btn.hidden = false;
     let recognition = null;
-    let listening = false;
+    let userWantsListening = false;
+    let restartTimer = null;
+    let committedText = '';
 
-    btn.addEventListener('click', () => {
-      if (listening && recognition) {
-        recognition.stop();
-        return;
+    const setUiListening = (active) => {
+      btn.classList.toggle('listening', active);
+      btn.textContent = active ? '⏹️ 持續聆聽中…（講完點此停止）' : '🎤 按一下開始語音輸入';
+    };
+
+    const stopVoice = () => {
+      userWantsListening = false;
+      clearTimeout(restartTimer);
+      restartTimer = null;
+      setUiListening(false);
+      if (recognition) {
+        try {
+          recognition.stop();
+        } catch {}
       }
+    };
+
+    const startSession = () => {
+      if (!userWantsListening) return;
+      const noteInput = document.getElementById('logNoteInput');
+      committedText = noteInput.value;
+
       recognition = new SpeechRecognition();
       recognition.lang = 'zh-TW';
-      recognition.interimResults = false;
+      recognition.continuous = true;
+      recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => {
-        listening = true;
-        btn.classList.add('listening');
-        btn.textContent = '⏹️ 聆聽中…（點此停止）';
+        setUiListening(true);
       };
 
       recognition.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript || '';
-        if (transcript) {
-          const noteInput = document.getElementById('logNoteInput');
-          noteInput.value = noteInput.value ? `${noteInput.value} ${transcript}` : transcript;
+        let finalChunk = '';
+        let interimChunk = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i]?.[0]?.transcript || '';
+          if (event.results[i].isFinal) {
+            finalChunk += piece;
+          } else {
+            interimChunk += piece;
+          }
         }
+        if (finalChunk) {
+          const sep = committedText && !/[\s，。！？、\n]$/.test(committedText) ? '，' : '';
+          committedText = `${committedText}${sep}${finalChunk.trim()}`;
+        }
+        const liveSep = committedText && interimChunk && !/[\s，。！？、\n]$/.test(committedText) ? '，' : '';
+        noteInput.value = interimChunk ? `${committedText}${liveSep}${interimChunk}` : committedText;
+        noteInput.scrollTop = noteInput.scrollHeight;
       };
 
-      recognition.onerror = () => {
-        showToast('語音辨識未成功，可直接改用手機鍵盤語音輸入');
+      recognition.onerror = (event) => {
+        const err = event?.error || '';
+        // 靜音逾時或略過錯誤不要中斷，交由 onend 自動續錄
+        if (err === 'no-speech' || err === 'aborted') return;
+        if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
+          stopVoice();
+          showToast('無法使用麥克風，請確認瀏覽器麥克風權限', 3200);
+          return;
+        }
+        showToast('語音辨識暫時中斷，正在重新連線...');
       };
 
       recognition.onend = () => {
-        listening = false;
-        btn.classList.remove('listening');
-        btn.textContent = '🎤 按一下開始語音輸入';
+        // 將目前畫面文字鎖定，避免重啟時遺失
+        const noteInputEl = document.getElementById('logNoteInput');
+        if (noteInputEl) committedText = noteInputEl.value;
+
+        // Android Chrome 停頓幾秒會自動結束，只要使用者沒按停止就自動續錄
+        if (userWantsListening && dialog.open) {
+          clearTimeout(restartTimer);
+          restartTimer = setTimeout(() => {
+            if (userWantsListening && dialog.open) {
+              startSession();
+            }
+          }, 250);
+        } else {
+          setUiListening(false);
+        }
       };
 
       try {
         recognition.start();
       } catch {
+        stopVoice();
         showToast('無法啟動語音輸入');
       }
+    };
+
+    btn.addEventListener('click', () => {
+      if (userWantsListening) {
+        stopVoice();
+      } else {
+        userWantsListening = true;
+        setUiListening(true);
+        startSession();
+      }
     });
+
+    // 關閉彈窗時自動停止收音
+    dialog.addEventListener('close', stopVoice);
   }
 
   // =========================================================
