@@ -251,13 +251,13 @@
         <div id="logTargetBadges" class="target-badges"></div>
 
         <div class="type-switch" role="radiogroup" aria-label="紀錄類型">
-          <label class="type-option positive">
-            <input type="radio" name="logType" value="positive" checked>
-            <span>👍 正向表現</span>
-          </label>
           <label class="type-option negative">
-            <input type="radio" name="logType" value="negative">
+            <input type="radio" name="logType" value="negative" checked>
             <span>⚠️ 待改進／輔導</span>
+          </label>
+          <label class="type-option positive">
+            <input type="radio" name="logType" value="positive">
+            <span>👍 正向表現</span>
           </label>
         </div>
 
@@ -267,11 +267,9 @@
         </div>
 
         <div class="field">
-          <div class="label-with-action">
-            <label for="logNoteInput">補充說明（選填）</label>
-            <button type="button" id="btnVoiceInput" class="btn btn-ghost btn-xs" hidden>🎤 語音輸入</button>
-          </div>
-          <textarea id="logNoteInput" rows="3" placeholder="例如：主動幫同學收拾散落課本、已口頭嘉獎..."></textarea>
+          <label for="logNoteInput">補充說明（選填）</label>
+          <textarea id="logNoteInput" rows="3" placeholder="例如：忘帶課本、已提醒下次注意..."></textarea>
+          <button type="button" id="btnVoiceInput" class="btn btn-secondary btn-voice" hidden>🎤 按一下開始語音輸入</button>
         </div>
 
         <label class="field">

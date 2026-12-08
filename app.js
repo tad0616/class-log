@@ -316,7 +316,7 @@
       .map((s) => `<span class="target-badge">${escapeHtml(formatStudentLabel(s, { respectPrivacy: true }))}</span>`)
       .join('');
 
-    const targetType = existingLog ? existingLog.type : 'positive';
+    const targetType = existingLog ? existingLog.type : 'negative';
     document.querySelectorAll('input[name="logType"]').forEach((r) => {
       r.checked = r.value === targetType;
     });
@@ -423,7 +423,8 @@
 
       recognition.onstart = () => {
         listening = true;
-        btn.textContent = '⏹️ 聆聽中...';
+        btn.classList.add('listening');
+        btn.textContent = '⏹️ 聆聽中…（點此停止）';
       };
 
       recognition.onresult = (event) => {
@@ -440,7 +441,8 @@
 
       recognition.onend = () => {
         listening = false;
-        btn.textContent = '🎤 語音輸入';
+        btn.classList.remove('listening');
+        btn.textContent = '🎤 按一下開始語音輸入';
       };
 
       try {
