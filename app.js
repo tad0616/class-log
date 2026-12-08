@@ -13,10 +13,33 @@
     '上課分心', '未完成打掃', '情緒起伏', '缺交回條'
   ];
 
+  // 台南市輔導紀錄官方四大要點選項
+  const TAINAN_PROBLEM_TYPES = [
+    '拒學', '逃家', '偷竊', '打架', '說謊', '不合群', '破壞公物',
+    '吵鬧', '自傷', '作弊', '情緒不穩', '精神不振', '不寫作業',
+    '作業凌亂', '行為散漫', '不服管教', '霸凌（霸凌者/被霸凌者）', '欺負同學',
+    '上課不專心', '濫發脾氣', '消極畏縮', '網路成癮', '性騷擾', '哀傷/失落',
+    '藥物濫用', '家庭/親子問題', '身體有明顯傷痕', '其他（請說明）'
+  ];
+
+  const TAINAN_METHOD_TYPES = [
+    '行為改變', '口頭嘉勉', '言詞訓誡', '使用代幣', '角色扮演',
+    '寫自我覺察書', '訂定自我管理方案', '社會技巧訓練', '課業指導', '督促作業', '其他（請說明）'
+  ];
+
+  const TAINAN_RESPONSE_TYPES = [
+    '積極配合', '願自我努力', '情緒緩和', '態度消極', '效果不彰'
+  ];
+
+  const TAINAN_FOLLOWUP_TYPES = [
+    '聯繫家長', '持續關注', '尋求支援', '修正輔導方式'
+  ];
+
   function createDefaultStudents(count = 30) {
     return Array.from({ length: count }, (_, i) => ({
       seat: i + 1,
       name: '',
+      studentId: '',
       grade: '',
       comment: ''
     }));
@@ -24,9 +47,12 @@
 
   function createDefaultState() {
     return {
-      version: 1,
+      version: 2,
       className: '三年甲班',
-      semester: '115學年度 第1學期',
+      academicYear: '115',
+      term: '1',
+      gradeLevel: '3',
+      classCode: '301',
       students: createDefaultStudents(30),
       tags: {
         positive: [...DEFAULT_POSITIVE_TAGS],
@@ -138,6 +164,75 @@
     return `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
 
+  function formatYyyymmdd(isoStr) {
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+  }
+
+  function hasTainanStructuredData(tainan) {
+    if (!tainan) return false;
+    return Boolean(
+      tainan.problemType || tainan.problemDesc ||
+      tainan.methodType || tainan.methodDesc ||
+      tainan.responseType || tainan.responseDesc ||
+      tainan.followUpType || tainan.followUpDesc
+    );
+  }
+
+  function formatTainanCounselingContent(log, { respectPrivacy = false } = {}) {
+    const st = getStudent(log.seat);
+    const subject = (!respectPrivacy && st?.name) ? st.name : '該生';
+    const t = log.tainan;
+
+    if (hasTainanStructuredData(t)) {
+      const lines = [];
+      if (t.problemType || t.problemDesc) {
+        const typePart = t.problemType ? `【${t.problemType}】` : '';
+        const sep = t.problemDesc ? '：' : '';
+        lines.push(`（一）${subject}行為問題類型為${typePart}${sep}${t.problemDesc || ''}`);
+      }
+      if (t.methodType || t.methodDesc) {
+        const typePart = t.methodType ? `【${t.methodType}】` : '';
+        const sep = t.methodDesc ? '：' : '';
+        lines.push(`（二）輔導方式為${typePart}${sep}${t.methodDesc || ''}`);
+      }
+      if (t.responseType || t.responseDesc) {
+        const typePart = t.responseType ? `【${t.responseType}】` : '';
+        const sep = t.responseDesc ? '：' : '';
+        lines.push(`（三）${subject}回應${typePart}${sep}${t.responseDesc || ''}`);
+      }
+      if (t.followUpType || t.followUpDesc) {
+        const typePart = t.followUpType ? `【${t.followUpType}】` : '';
+        const sep = t.followUpDesc ? '：' : '';
+        lines.push(`（四）後續處理方式為${typePart}${sep}${t.followUpDesc || ''}`);
+      }
+      return lines.join('\n');
+    }
+
+    // 尚未填寫四要點時，自動由快速標籤與補充說明組裝
+    const tagsStr = (log.tags || []).join('、');
+    const noteStr = (log.note || '').trim();
+    if (tagsStr && noteStr) return `【${tagsStr}】${noteStr}`;
+    if (tagsStr) return `【${tagsStr}】`;
+    return noteStr;
+  }
+
+  function populateTainanSelects() {
+    const fill = (id, list, placeholder) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.innerHTML = [
+        `<option value="">${escapeHtml(placeholder)}</option>`,
+        ...list.map((item, idx) => `<option value="${escapeHtml(item)}">${idx + 1}. ${escapeHtml(item)}</option>`)
+      ].join('');
+    };
+    fill('tainanProblemType', TAINAN_PROBLEM_TYPES, '— 請選擇行為問題類型 —');
+    fill('tainanMethodType', TAINAN_METHOD_TYPES, '— 請選擇輔導方式 —');
+    fill('tainanResponseType', TAINAN_RESPONSE_TYPES, '— 請選擇學生回應 —');
+    fill('tainanFollowUpType', TAINAN_FOLLOWUP_TYPES, '— 請選擇後續處理 —');
+  }
+
   function getStudent(seat) {
     return state.students.find((s) => s.seat === Number(seat));
   }
@@ -200,7 +295,9 @@
   // =========================================================
   function renderHeader() {
     document.getElementById('headerClassName').textContent = state.className || '未命名班級';
-    document.getElementById('headerSemester').textContent = state.semester || '';
+    const yearText = state.academicYear ? `${state.academicYear}學年度` : '';
+    const termText = state.term ? `第${state.term}學期` : '';
+    document.getElementById('headerSemester').textContent = [yearText, termText].filter(Boolean).join(' ');
     document.getElementById('btnPrivacyToggle').setAttribute('aria-pressed', String(state.ui.privacyMode));
     document.getElementById('btnMultiSelect').setAttribute('aria-pressed', String(multiSelectMode));
   }
@@ -324,6 +421,19 @@
     noteInput.value = existingLog ? existingLog.note : '';
     dtInput.value = toLocalDateTimeInputValue(existingLog ? existingLog.timestamp : new Date());
 
+    // 填入台南市四要點欄位
+    const t = existingLog?.tainan || {};
+    document.getElementById('logInterviewTarget').value = existingLog?.interviewTarget || '學生';
+    document.getElementById('tainanProblemType').value = t.problemType || '';
+    document.getElementById('tainanProblemDesc').value = t.problemDesc || '';
+    document.getElementById('tainanMethodType').value = t.methodType || '';
+    document.getElementById('tainanMethodDesc').value = t.methodDesc || '';
+    document.getElementById('tainanResponseType').value = t.responseType || '';
+    document.getElementById('tainanResponseDesc').value = t.responseDesc || '';
+    document.getElementById('tainanFollowUpType').value = t.followUpType || '';
+    document.getElementById('tainanFollowUpDesc').value = t.followUpDesc || '';
+    document.getElementById('tainanDetails').open = hasTainanStructuredData(t);
+
     renderDialogTagChips();
     dialog.showModal();
   }
@@ -355,9 +465,20 @@
     const note = document.getElementById('logNoteInput').value.trim();
     const dtVal = document.getElementById('logDateTimeInput').value;
     const timestamp = dtVal ? new Date(dtVal).toISOString() : new Date().toISOString();
+    const interviewTarget = document.getElementById('logInterviewTarget').value || '學生';
+    const tainan = {
+      problemType: document.getElementById('tainanProblemType').value,
+      problemDesc: document.getElementById('tainanProblemDesc').value.trim(),
+      methodType: document.getElementById('tainanMethodType').value,
+      methodDesc: document.getElementById('tainanMethodDesc').value.trim(),
+      responseType: document.getElementById('tainanResponseType').value,
+      responseDesc: document.getElementById('tainanResponseDesc').value.trim(),
+      followUpType: document.getElementById('tainanFollowUpType').value,
+      followUpDesc: document.getElementById('tainanFollowUpDesc').value.trim()
+    };
 
-    if (tags.length === 0 && !note) {
-      showToast('請至少點選一個標籤，或輸入補充說明');
+    if (tags.length === 0 && !note && !hasTainanStructuredData(tainan)) {
+      showToast('請至少點選標籤、輸入補充說明，或填寫輔導四要點');
       return;
     }
 
@@ -369,7 +490,9 @@
           type,
           tags,
           note,
-          timestamp
+          timestamp,
+          interviewTarget,
+          tainan: hasTainanStructuredData(tainan) ? tainan : undefined
         };
       }
       showToast('已更新輔導紀錄');
@@ -381,7 +504,9 @@
           type,
           tags,
           note,
-          timestamp
+          timestamp,
+          interviewTarget,
+          tainan: hasTainanStructuredData(tainan) ? tainan : undefined
         });
       }
       showToast(`已記錄 ${dialogTargetSeats.length} 筆行為`);
@@ -397,6 +522,74 @@
     if (activeTab === 'quick') renderQuickTab();
     if (activeTab === 'logs') renderLogsTab();
     if (activeTab === 'comments') renderCommentsTab();
+  }
+
+  async function aiFormatTainanFourParts() {
+    const note = document.getElementById('logNoteInput').value.trim();
+    const tags = [...dialogSelectedTags];
+    if (!note && tags.length === 0) {
+      showToast('請先在上方輸入補充說明或點選標籤，再由 AI 整理');
+      return;
+    }
+    if (!state.ai.apiKey?.trim()) {
+      showToast('請先到「設定」頁面填入 Gemini API Key', 3000);
+      return;
+    }
+
+    const btn = document.getElementById('btnAiFormatTainan');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '✨ AI 整理中...';
+
+    try {
+      const systemPrompt =
+        '你是台灣台南市中小學輔導記錄助理。請依據老師的速記內容，整理成台南市官方輔導紀錄四大要點的 JSON 物件。' +
+        '只輸出純 JSON，不要加上任何 markdown 標記或額外文字。';
+
+      const userPrompt = [
+        '請根據以下速記內容，產出符合台南市輔導紀錄四要點的 JSON：',
+        `- 標籤：${tags.join('、') || '無'}`,
+        `- 補充說明：${note || '無'}`,
+        '',
+        'JSON 欄位定義（所有分類值必須完全符合以下官方選項之一）：',
+        `1. "problemType"：從 [${TAINAN_PROBLEM_TYPES.map((s) => `"${s}"`).join(', ')}] 中擇一`,
+        '2. "problemDesc"：客觀精簡描述學生行為事件經過（繁體中文）',
+        `3. "methodType"：從 [${TAINAN_METHOD_TYPES.map((s) => `"${s}"`).join(', ')}] 中擇一`,
+        '4. "methodDesc"：具體描述老師的輔導或引導方式（若原速記未提，請給予合理且專業的導師輔導敘述）',
+        `5. "responseType"：從 [${TAINAN_RESPONSE_TYPES.map((s) => `"${s}"`).join(', ')}] 中擇一`,
+        '6. "responseDesc"：描述學生當下的回應態度或理解情形',
+        `7. "followUpType"：從 [${TAINAN_FOLLOWUP_TYPES.map((s) => `"${s}"`).join(', ')}] 中擇一`,
+        '8. "followUpDesc"：描述具體後續關注或聯繫計畫'
+      ].join('\n');
+
+      const raw = await callGeminiApi(systemPrompt, userPrompt);
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) throw new Error('AI 回傳格式無法解析為 JSON');
+      const parsed = JSON.parse(jsonMatch[0]);
+
+      const setIfValid = (id, val, list) => {
+        if (val && list.includes(val)) {
+          document.getElementById(id).value = val;
+        }
+      };
+
+      setIfValid('tainanProblemType', parsed.problemType, TAINAN_PROBLEM_TYPES);
+      setIfValid('tainanMethodType', parsed.methodType, TAINAN_METHOD_TYPES);
+      setIfValid('tainanResponseType', parsed.responseType, TAINAN_RESPONSE_TYPES);
+      setIfValid('tainanFollowUpType', parsed.followUpType, TAINAN_FOLLOWUP_TYPES);
+
+      if (parsed.problemDesc) document.getElementById('tainanProblemDesc').value = parsed.problemDesc;
+      if (parsed.methodDesc) document.getElementById('tainanMethodDesc').value = parsed.methodDesc;
+      if (parsed.responseDesc) document.getElementById('tainanResponseDesc').value = parsed.responseDesc;
+      if (parsed.followUpDesc) document.getElementById('tainanFollowUpDesc').value = parsed.followUpDesc;
+
+      showToast('已自動整理成台南市四要點，請確認後儲存');
+    } catch (err) {
+      showToast(`AI 整理失敗：${err.message}`, 3500);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
   }
 
   // =========================================================
@@ -506,16 +699,22 @@
       const tagsHtml = (log.tags || [])
         .map((t) => `<span class="tag-pill ${log.type}">${escapeHtml(t)}</span>`)
         .join('');
+      const hasStructured = hasTainanStructuredData(log.tainan);
+      const structuredPreview = hasStructured
+        ? `<div class="log-tainan-preview">${escapeHtml(formatTainanCounselingContent(log, { respectPrivacy: state.ui.privacyMode }))}</div>`
+        : '';
       return `
         <article class="log-item ${log.type}">
           <div class="log-item-header">
-            <span class="log-student-title">${escapeHtml(formatStudentLabel(log.seat, { respectPrivacy: true }))}</span>
+            <span class="log-student-title">${escapeHtml(formatStudentLabel(log.seat, { respectPrivacy: true }))}${log.interviewTarget ? ` · 對象：${escapeHtml(log.interviewTarget)}` : ''}</span>
             <time class="log-time">${escapeHtml(formatDisplayDateTime(log.timestamp))}</time>
           </div>
           ${tagsHtml ? `<div class="log-tags">${tagsHtml}</div>` : ''}
+          ${structuredPreview}
           ${log.note ? `<p class="log-note">${escapeHtml(log.note)}</p>` : ''}
           <div class="log-item-actions">
-            <button type="button" class="btn btn-ghost btn-xs" data-edit-log="${escapeHtml(log.id)}">編輯</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-copy-log="${escapeHtml(log.id)}">複製內容</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-edit-log="${escapeHtml(log.id)}">${hasStructured ? '編輯' : '補填四要點'}</button>
             <button type="button" class="btn btn-danger btn-xs" data-delete-log="${escapeHtml(log.id)}">刪除</button>
           </div>
         </article>
@@ -598,10 +797,13 @@
       for (const tag of (log.tags || [])) {
         targetMap[tag] = (targetMap[tag] || 0) + 1;
       }
-      if (log.note) {
+      if (hasTainanStructuredData(log.tainan) || log.note) {
         const dateStr = formatDisplayDateTime(log.timestamp).slice(0, 10);
         const label = log.type === 'positive' ? '正向' : '待改進';
-        details.push(`- [${dateStr} ${label}] ${(log.tags || []).join('、')}：${sanitizeText(log.note)}`);
+        const content = hasTainanStructuredData(log.tainan)
+          ? formatTainanCounselingContent(log, { respectPrivacy: anonymize }).replace(/\n/g, ' ')
+          : sanitizeText(log.note);
+        details.push(`- [${dateStr} ${label}] ${(log.tags || []).join('、')}：${sanitizeText(content)}`);
       }
     }
 
@@ -791,7 +993,10 @@
   // =========================================================
   function renderSettingsTab() {
     document.getElementById('settingClassName').value = state.className || '';
-    document.getElementById('settingSemester').value = state.semester || '';
+    document.getElementById('settingAcademicYear').value = state.academicYear || '';
+    document.getElementById('settingTerm').value = state.term || '1';
+    document.getElementById('settingGradeLevel').value = state.gradeLevel || '';
+    document.getElementById('settingClassCode').value = state.classCode || '';
     document.getElementById('settingApiKey').value = state.ai.apiKey || '';
     document.getElementById('settingModel').value = state.ai.model || 'gemini-3.8-flash';
     renderTagEditors();
@@ -839,28 +1044,77 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function buildTainanExportMatrix(logs) {
+    const header = [
+      '學年', '學期', '學號', '班級代碼', '座號', '年級',
+      '日期', '晤談對象', '輔導內容要點', '他校記錄者', '記錄者學校'
+    ];
+    const rows = logs.map((l) => {
+      const st = getStudent(l.seat);
+      return [
+        state.academicYear ? Number(state.academicYear) || state.academicYear : '',
+        state.term ? Number(state.term) || state.term : '',
+        String(st?.studentId || ''),
+        String(state.classCode || ''),
+        pad2(l.seat),
+        state.gradeLevel ? Number(state.gradeLevel) || state.gradeLevel : '',
+        formatYyyymmdd(l.timestamp),
+        l.interviewTarget || '學生',
+        formatTainanCounselingContent(l),
+        '',
+        ''
+      ];
+    });
+    return { header, rows };
+  }
+
+  function exportLogsTainanExcel() {
+    const logs = getFilteredLogs();
+    if (logs.length === 0) {
+      showToast('目前沒有可匯出的紀錄');
+      return;
+    }
+    const { header, rows } = buildTainanExportMatrix(logs);
+    const dateStamp = toLocalDateTimeInputValue().slice(0, 10);
+
+    if (typeof window.XLSX === 'undefined') {
+      showToast('離線模式無法載入 Excel 元件，已改用同格式 CSV 匯出', 3000);
+      exportLogsCsv();
+      return;
+    }
+
+    const ws = window.XLSX.utils.aoa_to_sheet([header, ...rows]);
+    // 確保座號、學號、班級代碼、日期維持文字格式（保留前導 0，不變小數點）
+    for (let r = 1; r <= rows.length; r++) {
+      for (const c of [2, 3, 4, 6]) {
+        const addr = window.XLSX.utils.encode_cell({ r, c });
+        if (ws[addr]) ws[addr].t = 's';
+      }
+    }
+    ws['!cols'] = [
+      { wch: 6 }, { wch: 6 }, { wch: 12 }, { wch: 10 }, { wch: 6 },
+      { wch: 6 }, { wch: 12 }, { wch: 10 }, { wch: 60 }, { wch: 12 }, { wch: 14 }
+    ];
+    const wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, ws, '輔導紀錄');
+    window.XLSX.writeFile(wb, `${state.className}_台南市輔導紀錄_${dateStamp}.xlsx`);
+    showToast('已匯出台南市格式 Excel (.xlsx)');
+  }
+
   function exportLogsCsv() {
     const logs = getFilteredLogs();
     if (logs.length === 0) {
       showToast('目前沒有可匯出的紀錄');
       return;
     }
-    const header = ['日期時間', '座號', '姓名', '類型', '行為標籤', '補充說明'];
-    const rows = logs.map((l) => {
-      const st = getStudent(l.seat);
-      return [
-        formatDisplayDateTime(l.timestamp),
-        l.seat,
-        st?.name || '',
-        l.type === 'positive' ? '正向表現' : '待改進/輔導',
-        (l.tags || []).join('、'),
-        l.note || ''
-      ].map(csvCell).join(',');
-    });
-    const csv = '\uFEFF' + [header.map(csvCell).join(','), ...rows].join('\r\n');
+    const { header, rows } = buildTainanExportMatrix(logs);
+    const csv = '\uFEFF' + [
+      header.map(csvCell).join(','),
+      ...rows.map((r) => r.map(csvCell).join(','))
+    ].join('\r\n');
     const dateStamp = toLocalDateTimeInputValue().slice(0, 10);
-    downloadFile(`${state.className}_輔導紀錄_${dateStamp}.csv`, csv, 'text/csv;charset=utf-8');
-    showToast('已匯出輔導紀錄 CSV');
+    downloadFile(`${state.className}_台南市輔導紀錄_${dateStamp}.csv`, csv, 'text/csv;charset=utf-8');
+    showToast('已匯出台南市格式 CSV');
   }
 
   function exportCommentsCsv() {
@@ -997,14 +1251,25 @@
     });
 
     document.getElementById('logForm').addEventListener('submit', handleSaveLogForm);
+    document.getElementById('btnAiFormatTainan').addEventListener('click', aiFormatTainanFourParts);
 
     // Logs tab filters & actions
     document.getElementById('logStudentFilter').addEventListener('change', renderLogsTab);
     document.getElementById('logTypeFilter').addEventListener('change', renderLogsTab);
     document.getElementById('logSearchInput').addEventListener('input', renderLogsTab);
+    document.getElementById('btnExportLogsExcel').addEventListener('click', exportLogsTainanExcel);
     document.getElementById('btnExportLogsCsv').addEventListener('click', exportLogsCsv);
 
-    document.getElementById('logsList').addEventListener('click', (e) => {
+    document.getElementById('logsList').addEventListener('click', async (e) => {
+      const copyBtn = e.target.closest('[data-copy-log]');
+      if (copyBtn) {
+        const log = state.logs.find((l) => l.id === copyBtn.dataset.copyLog);
+        if (log) {
+          await navigator.clipboard.writeText(formatTainanCounselingContent(log));
+          showToast('已複製輔導內容要點');
+        }
+        return;
+      }
       const editBtn = e.target.closest('[data-edit-log]');
       if (editBtn) {
         const log = state.logs.find((l) => l.id === editBtn.dataset.editLog);
@@ -1123,10 +1388,13 @@
     // Settings events
     document.getElementById('btnSaveClassInfo').addEventListener('click', () => {
       state.className = document.getElementById('settingClassName').value.trim() || '我的班級';
-      state.semester = document.getElementById('settingSemester').value.trim();
+      state.academicYear = document.getElementById('settingAcademicYear').value.trim();
+      state.term = document.getElementById('settingTerm').value;
+      state.gradeLevel = document.getElementById('settingGradeLevel').value.trim();
+      state.classCode = document.getElementById('settingClassCode').value.trim();
       saveState();
       renderHeader();
-      showToast('已儲存班級資訊');
+      showToast('已儲存班級與校務匯出資訊');
     });
 
     document.getElementById('btnSaveApiSettings').addEventListener('click', () => {
@@ -1160,18 +1428,18 @@
       const sorted = [...state.students].sort((a, b) => a.seat - b.seat);
       document.getElementById('quickSeatCount').value = String(sorted.length || 30);
       document.getElementById('rosterTextarea').value = sorted
-        .map((s) => (s.name ? `${s.seat} ${s.name}` : String(s.seat)))
+        .map((s) => [s.seat, s.name, s.studentId].filter(Boolean).join(' '))
         .join('\n');
       document.getElementById('rosterDialog').showModal();
     });
 
     document.getElementById('btnGenerateSeats').addEventListener('click', () => {
       const count = Math.min(60, Math.max(1, Number(document.getElementById('quickSeatCount').value) || 30));
-      const existingMap = new Map(state.students.map((s) => [s.seat, s.name]));
+      const existingMap = new Map(state.students.map((s) => [s.seat, s]));
       const lines = Array.from({ length: count }, (_, i) => {
         const seat = i + 1;
-        const name = existingMap.get(seat) || '';
-        return name ? `${seat} ${name}` : String(seat);
+        const prev = existingMap.get(seat);
+        return [seat, prev?.name, prev?.studentId].filter(Boolean).join(' ');
       });
       document.getElementById('rosterTextarea').value = lines.join('\n');
     });
@@ -1184,14 +1452,31 @@
       const nextMap = new Map();
 
       for (const line of lines) {
-        const match = line.match(/^(\d+)(?:[\s,，\t]+(.*))?$/);
-        if (!match) continue;
-        const seat = Number(match[1]);
-        const name = (match[2] || '').trim();
+        const parts = line.split(/[\s,，\t]+/).filter(Boolean);
+        if (parts.length === 0 || !/^\d+$/.test(parts[0])) continue;
+        const seat = Number(parts[0]);
+        const rest = parts.slice(1);
+        let name = '';
+        let studentId = '';
+
+        if (rest.length === 1) {
+          if (/^[A-Za-z0-9]{4,}$/.test(rest[0])) studentId = rest[0];
+          else name = rest[0];
+        } else if (rest.length >= 2) {
+          if (/^[A-Za-z0-9]{4,}$/.test(rest[0]) && !/^[A-Za-z0-9]{4,}$/.test(rest[1])) {
+            studentId = rest[0];
+            name = rest[1];
+          } else {
+            name = rest[0];
+            studentId = rest[1];
+          }
+        }
+
         const prev = oldMap.get(seat);
         nextMap.set(seat, {
           seat,
           name,
+          studentId: studentId || prev?.studentId || '',
           grade: prev?.grade || '',
           comment: prev?.comment || ''
         });
@@ -1279,6 +1564,7 @@
   // Init
   // =========================================================
   function init() {
+    populateTainanSelects();
     setupDialogBehaviors();
     setupVoiceInput();
     bindEvents();

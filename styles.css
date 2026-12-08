@@ -521,6 +521,85 @@ button:focus-visible {
   color: var(--danger);
 }
 
+/* Tainan 4-part counseling collapsible */
+.tainan-details {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  padding: 10px 12px;
+}
+
+.tainan-details summary {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tainan-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.tainan-details summary::after {
+  content: '▾';
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  transition: transform 0.15s;
+}
+
+.tainan-details[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.tainan-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tainan-ai-row {
+  display: flex;
+}
+
+.tainan-ai-row .btn {
+  width: 100%;
+}
+
+.tainan-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tainan-part textarea {
+  min-height: 54px;
+  background: var(--bg-surface);
+}
+
+.tainan-part select,
+.tainan-fields > label select {
+  background: var(--bg-surface);
+}
+
+.log-tainan-preview {
+  margin: 6px 0 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.88rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .action-wrap {
   display: flex;
   flex-wrap: wrap;

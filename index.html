@@ -76,7 +76,8 @@
         </div>
         <div class="filter-row">
           <input type="search" id="logSearchInput" placeholder="搜尋標籤或備註關鍵字..." aria-label="搜尋紀錄">
-          <button type="button" id="btnExportLogsCsv" class="btn btn-secondary btn-sm">匯出 CSV</button>
+          <button type="button" id="btnExportLogsExcel" class="btn btn-primary btn-sm">匯出台南市 Excel</button>
+          <button type="button" id="btnExportLogsCsv" class="btn btn-secondary btn-sm">CSV</button>
         </div>
       </div>
 
@@ -133,15 +134,31 @@
     <!-- 分頁 4：設定 -->
     <section id="tab-settings" class="tab-panel" aria-label="設定" hidden>
       <div class="settings-card">
-        <h2>班級資訊</h2>
+        <h2>班級與校務匯出資訊</h2>
+        <p class="helper-text">以下欄位將用於匯出台南市校務系統輔導紀錄 Excel 格式。</p>
         <div class="form-grid">
           <label class="field">
-            <span>班級名稱</span>
+            <span>班級名稱（顯示用）</span>
             <input type="text" id="settingClassName" placeholder="例如：三年甲班">
           </label>
           <label class="field">
+            <span>學年（民國年，純數字）</span>
+            <input type="number" id="settingAcademicYear" min="100" max="150" placeholder="例如：115">
+          </label>
+          <label class="field">
             <span>學期</span>
-            <input type="text" id="settingSemester" placeholder="例如：115學年度 第1學期">
+            <select id="settingTerm">
+              <option value="1">第 1 學期（1）</option>
+              <option value="2">第 2 學期（2）</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>年級（純數字）</span>
+            <input type="number" id="settingGradeLevel" min="1" max="12" placeholder="例如：3">
+          </label>
+          <label class="field">
+            <span>班級代碼</span>
+            <input type="text" id="settingClassCode" placeholder="例如：301">
           </label>
         </div>
         <button type="button" id="btnSaveClassInfo" class="btn btn-primary btn-sm">儲存班級資訊</button>
@@ -267,10 +284,61 @@
         </div>
 
         <div class="field">
-          <label for="logNoteInput">補充說明（選填）</label>
-          <textarea id="logNoteInput" rows="3" placeholder="例如：忘帶課本、已提醒下次注意..."></textarea>
+          <label for="logNoteInput">補充說明／事件原貌（選填）</label>
+          <textarea id="logNoteInput" rows="3" placeholder="例如：11/15 視覺藝術課踢同學椅子、搶暖暖包...（可先語音速記，再按下方 AI 整理成四要點）"></textarea>
           <button type="button" id="btnVoiceInput" class="btn btn-secondary btn-voice" hidden>🎤 按一下開始語音輸入</button>
         </div>
+
+        <details id="tainanDetails" class="tainan-details">
+          <summary>📝 台南市輔導紀錄四要點（校務系統匯出格式）</summary>
+          <div class="tainan-fields">
+            <div class="tainan-ai-row">
+              <button type="button" id="btnAiFormatTainan" class="btn btn-primary btn-sm">✨ AI 依上方說明自動整理成四要點</button>
+            </div>
+
+            <label class="field">
+              <span>晤談對象</span>
+              <select id="logInterviewTarget">
+                <option value="學生" selected>學生</option>
+                <option value="家長">家長</option>
+                <option value="導師">導師</option>
+                <option value="其他">其他</option>
+              </select>
+            </label>
+
+            <div class="tainan-part">
+              <label class="field">
+                <span>（一）學生行為問題類型</span>
+                <select id="tainanProblemType"></select>
+              </label>
+              <textarea id="tainanProblemDesc" rows="2" placeholder="事件經過說明（例如：小花告訴老師下課時一直打她）"></textarea>
+            </div>
+
+            <div class="tainan-part">
+              <label class="field">
+                <span>（二）輔導方式</span>
+                <select id="tainanMethodType"></select>
+              </label>
+              <textarea id="tainanMethodDesc" rows="2" placeholder="輔導過程說明（例如：與學生討論行為原因並引導同理他人感受）"></textarea>
+            </div>
+
+            <div class="tainan-part">
+              <label class="field">
+                <span>（三）學生回應</span>
+                <select id="tainanResponseType"></select>
+              </label>
+              <textarea id="tainanResponseDesc" rows="2" placeholder="學生反應說明（例如：表示想試著改變自己的行為）"></textarea>
+            </div>
+
+            <div class="tainan-part">
+              <label class="field">
+                <span>（四）後續處理</span>
+                <select id="tainanFollowUpType"></select>
+              </label>
+              <textarea id="tainanFollowUpDesc" rows="2" placeholder="後續追蹤方式（例如：約好 2 週後再觀察改變情形）"></textarea>
+            </div>
+          </div>
+        </details>
 
         <label class="field">
           <span>發生時間</span>
@@ -322,9 +390,9 @@
           <button type="button" id="btnGenerateSeats" class="btn btn-secondary btn-sm">產生座號</button>
         </div>
         <p class="helper-text">
-          每行一位學生，格式「座號 姓名」（姓名可省略，僅留座號也可運作）。修改名單會保留既有座號的成績與評語。
+          每行一位學生，格式支援「座號 姓名 學號」或「座號 姓名」（學號用於匯出台南市輔導紀錄 Excel，可留空）。修改名單會保留既有成績與評語。
         </p>
-        <textarea id="rosterTextarea" rows="10" placeholder="1 王小明&#10;2 陳小美&#10;3 林大華"></textarea>
+        <textarea id="rosterTextarea" rows="10" placeholder="1 王小明 1130001&#10;2 陳小美 1130002&#10;3 林大華 1130003"></textarea>
       </div>
       <div class="dialog-footer">
         <button type="button" class="btn btn-ghost" data-close-dialog="rosterDialog">取消</button>
@@ -336,6 +404,7 @@
   <!-- Toast 提示 -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./app.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <script src="./app.js" defer></script>
 </body>
 </html>
