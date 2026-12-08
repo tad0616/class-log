@@ -21,6 +21,10 @@
       <span id="headerSemester" class="badge-subtle">115學年度 第1學期</span>
     </div>
     <div class="header-actions">
+      <button type="button" id="btnOpenGuide" class="icon-btn" title="使用教學與操作建議">
+        <span aria-hidden="true">❓</span>
+        <span class="btn-label">教學</span>
+      </button>
       <button type="button" id="btnPrivacyToggle" class="icon-btn" title="隱藏／顯示學生姓名" aria-pressed="false">
         <span aria-hidden="true">👁️</span>
         <span class="btn-label">隱私</span>
@@ -191,6 +195,14 @@
 
     <!-- 分頁 4：設定 -->
     <section id="tab-settings" class="tab-panel" aria-label="設定" hidden>
+      <div class="settings-card guide-banner-card">
+        <div>
+          <h2>📖 使用教學與操作建議</h2>
+          <p class="helper-text" style="margin-bottom:0;">包含初次設定、課間快記、輔導 B 卡「一心無二」原則、台南市系統匯入與備份提醒。</p>
+        </div>
+        <button type="button" id="btnOpenGuideFromSettings" class="btn btn-primary btn-sm">開啟教學</button>
+      </div>
+
       <div class="settings-card">
         <h2>班級與校務匯出資訊</h2>
         <p class="helper-text">
@@ -432,6 +444,91 @@
         <button type="submit" value="save" class="btn btn-primary">儲存名單</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Modal 4：使用教學與操作建議 -->
+  <dialog id="guideDialog" class="app-dialog" closedby="any" aria-labelledby="guideDialogTitle">
+    <div class="dialog-content">
+      <div class="dialog-header">
+        <h1 id="guideDialogTitle">📖 使用教學與操作建議</h1>
+        <button type="button" class="dialog-close-btn" data-close-dialog="guideDialog" aria-label="關閉">✕</button>
+      </div>
+      <div class="dialog-body guide-body">
+        <details class="guide-section" open>
+          <summary>🚀 1. 第一次使用：3 步驟快速設定</summary>
+          <ol>
+            <li><strong>填寫班級與校務匯出資訊</strong>：到「⚙️ 設定」填入班級名稱、學年（如 <code>115</code>）、學期（<code>1</code> 或 <code>2</code>）、年級與班級代碼（如 <code>505</code>）。</li>
+            <li><strong>建立學生名單</strong>：點「編輯／批次貼上名單」，每行輸入「<code>座號 姓名</code>」（例如 <code>1 王小明</code>）。<br>💡 台南市系統支援以「<strong>班級代碼＋座號</strong>」匯入，<strong>學號可留空免填</strong>。</li>
+            <li><strong>設定 Gemini API Key（選用，供 AI 功能使用）</strong>：至 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 免費申請一組金鑰貼入設定頁，按「測試連線」確認即可。</li>
+          </ol>
+        </details>
+
+        <details class="guide-section">
+          <summary>⚡ 2. 平時課間 5 秒快記技巧</summary>
+          <ul>
+            <li><strong>單生快記</strong>：點座號 → 直接按大顆「🎤 語音輸入」說出事件原貌（支援連續收音，講完再按停止）。</li>
+            <li><strong>💡 AI 建議輔導方式</strong>：講完事件後按一下，AI 會參考台南市官方 11 種輔導方式，立即提供具體做法與談話重點，並可一鍵帶入「老師輔導方式」欄。</li>
+            <li><strong>☑️ 多選批次記錄</strong>：若多位學生同時發生同一事件（如共同幫忙或未交作業），點右上角「多選」勾選座號即可一次記錄。</li>
+            <li><strong>👁️ 隱私模式</strong>：在教室或走廊記錄時可點右上角「隱私」，畫面會自動隱藏姓名只顯示座號，避免學生看到同學名字。</li>
+          </ul>
+        </details>
+
+        <details class="guide-section">
+          <summary>📝 3. 期末彙整「輔導 B 卡」與匯入台南市系統</summary>
+          <ul>
+            <li><strong>為什麼要彙整？</strong>平時記的是零碎日常觀察；期末到「✨ 彙整 → 📝 輔導 B 卡彙整」，AI 會把該生多筆日常紀錄整合為一段專業、完整的輔導紀錄。</li>
+            <li><strong>什麼是「一心無二」原則？</strong>因家長依法可調閱輔導紀錄，撰寫時必須：
+              <ul>
+                <li><strong>一心所寫</strong>：用中性客觀事實描述，交代清楚觀察或反映來源。</li>
+                <li><strong>無二必避</strong>：避免寫成流水帳／成績單評語，並避開主觀情緒字眼（如「習慣很差、懶散、隨便」）。</li>
+              </ul>
+            </li>
+            <li><strong>查漏補缺</strong>：頂部進度條會顯示全班完成度，勾選「只看未完成」即可快速補齊漏掉的座號。</li>
+            <li><strong>匯入台南市校務系統</strong>：按「📥 匯出台南市 Excel (.xlsx)」後，直接到台南市輔導系統「匯入輔導紀錄」上傳即可。系統會自動標記 <code>✓ 已匯出</code> 並預設僅匯出新增／修改的學生，避免重複匯入。</li>
+          </ul>
+        </details>
+
+        <details class="guide-section">
+          <summary>🌟 4. 期末成績與 AI 評語生成</summary>
+          <ul>
+            <li>切換到「✨ 彙整 → 🌟 成績與期末評語」，可點「<strong>批次貼上成績</strong>」直接從 Excel 複製「<code>座號 成績</code>」整批貼入。</li>
+            <li>可自訂字數（60～120 字）與語氣（預設「溫和鼓勵三明治法」：肯定亮點 → 委婉建議 → 期末期許）。</li>
+            <li>建議保持勾選「<strong>去識別化保護</strong>」，送給 AI 時會自動將姓名替換成「該生」，保護學生個資。</li>
+            <li>完成後可單筆複製貼到校務系統，或一鍵「匯出評語 CSV」。</li>
+          </ul>
+        </details>
+
+        <details class="guide-section">
+          <summary>📱 5. 手機安裝成 App 與重要備份提醒</summary>
+          <ul>
+            <li><strong>安裝到桌面</strong>：
+              <ul>
+                <li><strong>Android (Chrome)</strong>：點右上角 <code>⋮</code> →「安裝應用程式」或「加到主畫面」。</li>
+                <li><strong>iPhone (Safari)</strong>：點下方「分享」→「加入主畫面」。</li>
+              </ul>
+            </li>
+            <li><strong>資料存放在哪裡？</strong>本 App 採純本機儲存（瀏覽器 <code>localStorage</code>），資料不會上傳到任何伺服器。</li>
+            <li><strong>⚠️ 兩個重要提醒</strong>：
+              <ol>
+                <li>請固定在同一個裝置與同一個 App 圖示開啟（不同手機或瀏覽器資料不會互通）。</li>
+                <li>更新版本時只需重新整理，<strong>切勿清除瀏覽器網站資料</strong>；建議每月到「⚙️ 設定」按一次「<strong>匯出備份 (JSON)</strong>」存到雲端或電腦最保險！</li>
+              </ol>
+            </li>
+          </ul>
+        </details>
+
+        <details class="guide-section">
+          <summary>💬 6. 常見問題（FAQ）</summary>
+          <ul>
+            <li><strong>Q：測試連線出現 <code>high demand</code> 怎麼辦？</strong><br>代表該模型當下使用人潮較多（暫時塞車），等幾秒重試，或在設定頁改選 <code>gemini-3.8-flash</code>／<code>gemini-3.5-flash-lite</code> 即可。</li>
+            <li><strong>Q：API Key 跟 Google AI Pro 訂閱有關嗎？</strong><br>沒有關係，兩者分開計算。Google AI Studio 提供的免費 API 額度就足夠一個班使用。</li>
+          </ul>
+        </details>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-primary" data-close-dialog="guideDialog">我知道了</button>
+      </div>
+    </div>
   </dialog>
 
   <!-- 晤談對象建議清單 -->

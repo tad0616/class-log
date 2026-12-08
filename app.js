@@ -1498,6 +1498,10 @@
     });
 
     // Header toggles
+    const openGuide = () => document.getElementById('guideDialog').showModal();
+    document.getElementById('btnOpenGuide').addEventListener('click', openGuide);
+    document.getElementById('btnOpenGuideFromSettings').addEventListener('click', openGuide);
+
     document.getElementById('btnPrivacyToggle').addEventListener('click', () => {
       state.ui.privacyMode = !state.ui.privacyMode;
       saveState();
