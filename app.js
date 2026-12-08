@@ -41,13 +41,16 @@
       name: '',
       studentId: '',
       grade: '',
-      comment: ''
+      comment: '',
+      counselingSummary: '',
+      counselingDate: '',
+      counselingTarget: '學生'
     }));
   }
 
   function createDefaultState() {
     return {
-      version: 2,
+      version: 3,
       className: '三年甲班',
       academicYear: '115',
       term: '1',
@@ -64,7 +67,10 @@
         model: 'gemini-4-hydrogen',
         maxChars: 80,
         tone: 'sandwich',
-        anonymize: true
+        anonymize: true,
+        bcardFormat: 'narrative',
+        bcardDefaultTarget: '學生',
+        bcardAnonymize: true
       },
       ui: {
         privacyMode: false
@@ -99,6 +105,7 @@
 
   let state = loadState();
   let activeTab = 'quick';
+  let activeSubtab = 'bcard';
   let multiSelectMode = false;
   let selectedSeats = new Set();
 
@@ -106,9 +113,11 @@
   let dialogTargetSeats = [];
   let dialogEditingLogId = null;
   let dialogSelectedTags = new Set();
+  let latestAiSuggestionText = '';
 
   // Batch AI state
   let batchAbortController = null;
+  let bcardAbortController = null;
   let toastTimer = null;
 
   function saveState() {
@@ -164,73 +173,31 @@
     return `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
 
-  function formatYyyymmdd(isoStr) {
-    const d = new Date(isoStr);
+  function formatYyyymmdd(isoOrDateStr) {
+    if (!isoOrDateStr) {
+      const now = new Date();
+      return `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}`;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrDateStr)) {
+      return isoOrDateStr.replace(/-/g, '');
+    }
+    const d = new Date(isoOrDateStr);
     if (Number.isNaN(d.getTime())) return '';
     return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
   }
 
-  function hasTainanStructuredData(tainan) {
-    if (!tainan) return false;
-    return Boolean(
-      tainan.problemType || tainan.problemDesc ||
-      tainan.methodType || tainan.methodDesc ||
-      tainan.responseType || tainan.responseDesc ||
-      tainan.followUpType || tainan.followUpDesc
-    );
+  function todayDateInputValue() {
+    const now = new Date();
+    return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
   }
 
-  function formatTainanCounselingContent(log, { respectPrivacy = false } = {}) {
-    const st = getStudent(log.seat);
-    const subject = (!respectPrivacy && st?.name) ? st.name : '該生';
-    const t = log.tainan;
-
-    if (hasTainanStructuredData(t)) {
-      const lines = [];
-      if (t.problemType || t.problemDesc) {
-        const typePart = t.problemType ? `【${t.problemType}】` : '';
-        const sep = t.problemDesc ? '：' : '';
-        lines.push(`（一）${subject}行為問題類型為${typePart}${sep}${t.problemDesc || ''}`);
-      }
-      if (t.methodType || t.methodDesc) {
-        const typePart = t.methodType ? `【${t.methodType}】` : '';
-        const sep = t.methodDesc ? '：' : '';
-        lines.push(`（二）輔導方式為${typePart}${sep}${t.methodDesc || ''}`);
-      }
-      if (t.responseType || t.responseDesc) {
-        const typePart = t.responseType ? `【${t.responseType}】` : '';
-        const sep = t.responseDesc ? '：' : '';
-        lines.push(`（三）${subject}回應${typePart}${sep}${t.responseDesc || ''}`);
-      }
-      if (t.followUpType || t.followUpDesc) {
-        const typePart = t.followUpType ? `【${t.followUpType}】` : '';
-        const sep = t.followUpDesc ? '：' : '';
-        lines.push(`（四）後續處理方式為${typePart}${sep}${t.followUpDesc || ''}`);
-      }
-      return lines.join('\n');
-    }
-
-    // 尚未填寫四要點時，自動由快速標籤與補充說明組裝
+  function formatDailyLogSummary(log) {
+    const parts = [];
     const tagsStr = (log.tags || []).join('、');
-    const noteStr = (log.note || '').trim();
-    if (tagsStr && noteStr) return `【${tagsStr}】${noteStr}`;
-    if (tagsStr) return `【${tagsStr}】`;
-    return noteStr;
-  }
-
-  function populateTainanSelects() {
-    const fill = (id, list, placeholder) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.innerHTML = [
-        `<option value="">${escapeHtml(placeholder)}</option>`,
-        ...list.map((item, idx) => `<option value="${escapeHtml(item)}">${idx + 1}. ${escapeHtml(item)}</option>`)
-      ].join('');
-    };
-    fill('tainanProblemType', TAINAN_PROBLEM_TYPES, '— 請選擇行為問題類型 —');
-    fill('tainanMethodType', TAINAN_METHOD_TYPES, '— 請選擇輔導方式 —');
-    fill('tainanResponseType', TAINAN_RESPONSE_TYPES, '— 請選擇學生回應 —');
-    fill('tainanFollowUpType', TAINAN_FOLLOWUP_TYPES, '— 請選擇後續處理 —');
+    if (tagsStr) parts.push(`【${tagsStr}】`);
+    if (log.note) parts.push(log.note.trim());
+    if (log.actionTaken) parts.push(`（輔導處理：${log.actionTaken.trim()}）`);
+    return parts.join(' ');
   }
 
   function getStudent(seat) {
@@ -419,20 +386,13 @@
     });
 
     noteInput.value = existingLog ? existingLog.note : '';
+    document.getElementById('logActionInput').value = existingLog?.actionTaken || '';
+    document.getElementById('logInterviewTarget').value = existingLog?.interviewTarget || '學生';
     dtInput.value = toLocalDateTimeInputValue(existingLog ? existingLog.timestamp : new Date());
 
-    // 填入台南市四要點欄位
-    const t = existingLog?.tainan || {};
-    document.getElementById('logInterviewTarget').value = existingLog?.interviewTarget || '學生';
-    document.getElementById('tainanProblemType').value = t.problemType || '';
-    document.getElementById('tainanProblemDesc').value = t.problemDesc || '';
-    document.getElementById('tainanMethodType').value = t.methodType || '';
-    document.getElementById('tainanMethodDesc').value = t.methodDesc || '';
-    document.getElementById('tainanResponseType').value = t.responseType || '';
-    document.getElementById('tainanResponseDesc').value = t.responseDesc || '';
-    document.getElementById('tainanFollowUpType').value = t.followUpType || '';
-    document.getElementById('tainanFollowUpDesc').value = t.followUpDesc || '';
-    document.getElementById('tainanDetails').open = hasTainanStructuredData(t);
+    latestAiSuggestionText = '';
+    document.getElementById('aiSuggestBox').hidden = true;
+    document.getElementById('aiSuggestContent').textContent = '';
 
     renderDialogTagChips();
     dialog.showModal();
@@ -463,22 +423,13 @@
     const type = getSelectedLogType();
     const tags = [...dialogSelectedTags];
     const note = document.getElementById('logNoteInput').value.trim();
+    const actionTaken = document.getElementById('logActionInput').value.trim();
     const dtVal = document.getElementById('logDateTimeInput').value;
     const timestamp = dtVal ? new Date(dtVal).toISOString() : new Date().toISOString();
     const interviewTarget = document.getElementById('logInterviewTarget').value || '學生';
-    const tainan = {
-      problemType: document.getElementById('tainanProblemType').value,
-      problemDesc: document.getElementById('tainanProblemDesc').value.trim(),
-      methodType: document.getElementById('tainanMethodType').value,
-      methodDesc: document.getElementById('tainanMethodDesc').value.trim(),
-      responseType: document.getElementById('tainanResponseType').value,
-      responseDesc: document.getElementById('tainanResponseDesc').value.trim(),
-      followUpType: document.getElementById('tainanFollowUpType').value,
-      followUpDesc: document.getElementById('tainanFollowUpDesc').value.trim()
-    };
 
-    if (tags.length === 0 && !note && !hasTainanStructuredData(tainan)) {
-      showToast('請至少點選標籤、輸入補充說明，或填寫輔導四要點');
+    if (tags.length === 0 && !note && !actionTaken) {
+      showToast('請至少輸入補充說明、輔導處理，或點選一個標籤');
       return;
     }
 
@@ -490,12 +441,12 @@
           type,
           tags,
           note,
+          actionTaken,
           timestamp,
-          interviewTarget,
-          tainan: hasTainanStructuredData(tainan) ? tainan : undefined
+          interviewTarget
         };
       }
-      showToast('已更新輔導紀錄');
+      showToast('已更新紀錄');
     } else {
       for (const seat of dialogTargetSeats) {
         state.logs.unshift({
@@ -504,9 +455,9 @@
           type,
           tags,
           note,
+          actionTaken,
           timestamp,
-          interviewTarget,
-          tainan: hasTainanStructuredData(tainan) ? tainan : undefined
+          interviewTarget
         });
       }
       showToast(`已記錄 ${dialogTargetSeats.length} 筆行為`);
@@ -524,11 +475,11 @@
     if (activeTab === 'comments') renderCommentsTab();
   }
 
-  async function aiFormatTainanFourParts() {
+  async function aiSuggestCounselingStrategy() {
     const note = document.getElementById('logNoteInput').value.trim();
     const tags = [...dialogSelectedTags];
     if (!note && tags.length === 0) {
-      showToast('請先在上方輸入補充說明或點選標籤，再由 AI 整理');
+      showToast('請先在上方輸入或語音說出「事件原貌」再請 AI 建議');
       return;
     }
     if (!state.ai.apiKey?.trim()) {
@@ -536,56 +487,35 @@
       return;
     }
 
-    const btn = document.getElementById('btnAiFormatTainan');
+    const btn = document.getElementById('btnAiSuggestStrategy');
+    const box = document.getElementById('aiSuggestBox');
+    const contentEl = document.getElementById('aiSuggestContent');
     const origText = btn.textContent;
     btn.disabled = true;
-    btn.textContent = '✨ AI 整理中...';
+    btn.textContent = '💡 AI 思考建議中...';
 
     try {
       const systemPrompt =
-        '你是台灣台南市中小學輔導記錄助理。請依據老師的速記內容，整理成台南市官方輔導紀錄四大要點的 JSON 物件。' +
-        '只輸出純 JSON，不要加上任何 markdown 標記或額外文字。';
+        '你是一位資深台灣中小學輔導教師。請根據導師記錄的學生行為事件原貌，提供具體、溫和、符合輔導專業的「輔導方式與後續處理建議」（繁體中文）。' +
+        '避免使用情緒化或主觀標籤化字眼，務必務實可行且精簡清晰。';
 
       const userPrompt = [
-        '請根據以下速記內容，產出符合台南市輔導紀錄四要點的 JSON：',
-        `- 標籤：${tags.join('、') || '無'}`,
-        `- 補充說明：${note || '無'}`,
+        '以下是導師記錄的學生事件原貌：',
+        `- 事件說明：${note || '（無文字）'}`,
+        tags.length ? `- 行為標籤：${tags.join('、')}` : '',
         '',
-        'JSON 欄位定義（所有分類值必須完全符合以下官方選項之一）：',
-        `1. "problemType"：從 [${TAINAN_PROBLEM_TYPES.map((s) => `"${s}"`).join(', ')}] 中擇一`,
-        '2. "problemDesc"：客觀精簡描述學生行為事件經過（繁體中文）',
-        `3. "methodType"：從 [${TAINAN_METHOD_TYPES.map((s) => `"${s}"`).join(', ')}] 中擇一`,
-        '4. "methodDesc"：具體描述老師的輔導或引導方式（若原速記未提，請給予合理且專業的導師輔導敘述）',
-        `5. "responseType"：從 [${TAINAN_RESPONSE_TYPES.map((s) => `"${s}"`).join(', ')}] 中擇一`,
-        '6. "responseDesc"：描述學生當下的回應態度或理解情形',
-        `7. "followUpType"：從 [${TAINAN_FOLLOWUP_TYPES.map((s) => `"${s}"`).join(', ')}] 中擇一`,
-        '8. "followUpDesc"：描述具體後續關注或聯繫計畫'
-      ].join('\n');
+        '請精簡回覆以下 3 點（總字數約 150 字內）：',
+        `1. 建議輔導方式（請優先從台南市官方清單挑選 1~2 項：${TAINAN_METHOD_TYPES.join('、')}）`,
+        '2. 具體執行步驟／導師談話重點（2 點實務作法）',
+        `3. 建議後續處理（從：${TAINAN_FOLLOWUP_TYPES.join('、')} 擇一並附簡短追蹤建議）`
+      ].filter(Boolean).join('\n');
 
-      const raw = await callGeminiApi(systemPrompt, userPrompt);
-      const jsonMatch = raw.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) throw new Error('AI 回傳格式無法解析為 JSON');
-      const parsed = JSON.parse(jsonMatch[0]);
-
-      const setIfValid = (id, val, list) => {
-        if (val && list.includes(val)) {
-          document.getElementById(id).value = val;
-        }
-      };
-
-      setIfValid('tainanProblemType', parsed.problemType, TAINAN_PROBLEM_TYPES);
-      setIfValid('tainanMethodType', parsed.methodType, TAINAN_METHOD_TYPES);
-      setIfValid('tainanResponseType', parsed.responseType, TAINAN_RESPONSE_TYPES);
-      setIfValid('tainanFollowUpType', parsed.followUpType, TAINAN_FOLLOWUP_TYPES);
-
-      if (parsed.problemDesc) document.getElementById('tainanProblemDesc').value = parsed.problemDesc;
-      if (parsed.methodDesc) document.getElementById('tainanMethodDesc').value = parsed.methodDesc;
-      if (parsed.responseDesc) document.getElementById('tainanResponseDesc').value = parsed.responseDesc;
-      if (parsed.followUpDesc) document.getElementById('tainanFollowUpDesc').value = parsed.followUpDesc;
-
-      showToast('已自動整理成台南市四要點，請確認後儲存');
+      const reply = await callGeminiApi(systemPrompt, userPrompt);
+      latestAiSuggestionText = reply;
+      contentEl.textContent = reply;
+      box.hidden = false;
     } catch (err) {
-      showToast(`AI 整理失敗：${err.message}`, 3500);
+      showToast(`AI 建議失敗：${err.message}`, 3500);
     } finally {
       btn.disabled = false;
       btn.textContent = origText;
@@ -764,22 +694,18 @@
       const tagsHtml = (log.tags || [])
         .map((t) => `<span class="tag-pill ${log.type}">${escapeHtml(t)}</span>`)
         .join('');
-      const hasStructured = hasTainanStructuredData(log.tainan);
-      const structuredPreview = hasStructured
-        ? `<div class="log-tainan-preview">${escapeHtml(formatTainanCounselingContent(log, { respectPrivacy: state.ui.privacyMode }))}</div>`
-        : '';
       return `
         <article class="log-item ${log.type}">
           <div class="log-item-header">
             <span class="log-student-title">${escapeHtml(formatStudentLabel(log.seat, { respectPrivacy: true }))}${log.interviewTarget ? ` · 對象：${escapeHtml(log.interviewTarget)}` : ''}</span>
             <time class="log-time">${escapeHtml(formatDisplayDateTime(log.timestamp))}</time>
           </div>
-          ${tagsHtml ? `<div class="log-tags">${tagsHtml}</div>` : ''}
-          ${structuredPreview}
           ${log.note ? `<p class="log-note">${escapeHtml(log.note)}</p>` : ''}
+          ${log.actionTaken ? `<div class="log-action-line"><strong>輔導處理：</strong>${escapeHtml(log.actionTaken)}</div>` : ''}
+          ${tagsHtml ? `<div class="log-tags">${tagsHtml}</div>` : ''}
           <div class="log-item-actions">
-            <button type="button" class="btn btn-ghost btn-xs" data-copy-log="${escapeHtml(log.id)}">複製內容</button>
-            <button type="button" class="btn btn-ghost btn-xs" data-edit-log="${escapeHtml(log.id)}">${hasStructured ? '編輯' : '補填四要點'}</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-copy-log="${escapeHtml(log.id)}">複製</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-edit-log="${escapeHtml(log.id)}">編輯</button>
             <button type="button" class="btn btn-danger btn-xs" data-delete-log="${escapeHtml(log.id)}">刪除</button>
           </div>
         </article>
@@ -788,9 +714,259 @@
   }
 
   // =========================================================
-  // Tab 3: Grades & AI Comments
+  // Tab 3: Consolidation (B-Card) & End-of-Term Comments
   // =========================================================
+  function switchSubtab(subtab) {
+    activeSubtab = subtab;
+    document.querySelectorAll('.subtab-btn').forEach((btn) => {
+      const match = btn.dataset.subtab === subtab;
+      btn.classList.toggle('active', match);
+      btn.setAttribute('aria-selected', String(match));
+    });
+    document.getElementById('subtab-bcard').hidden = subtab !== 'bcard';
+    document.getElementById('subtab-report').hidden = subtab !== 'report';
+    if (subtab === 'bcard') renderBcardSubtab();
+    else renderReportSubtab();
+  }
+
   function renderCommentsTab() {
+    switchSubtab(activeSubtab);
+  }
+
+  function renderBcardSubtab() {
+    document.getElementById('bcardFormat').value = state.ai.bcardFormat || 'narrative';
+    document.getElementById('bcardDefaultTarget').value = state.ai.bcardDefaultTarget || '學生';
+    document.getElementById('bcardAnonymize').checked = state.ai.bcardAnonymize !== false;
+
+    const listEl = document.getElementById('bcardList');
+    const sorted = [...state.students].sort((a, b) => a.seat - b.seat);
+    const todayVal = todayDateInputValue();
+
+    listEl.innerHTML = sorted.map((st) => {
+      const stLogs = state.logs
+        .filter((l) => l.seat === st.seat)
+        .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+      const nameDisplay = state.ui.privacyMode ? '' : st.name;
+      const dateVal = st.counselingDate || todayVal;
+      const targetVal = st.counselingTarget || state.ai.bcardDefaultTarget || '學生';
+
+      const dailyHtml = stLogs.length > 0
+        ? `
+          <details class="bcard-daily-details">
+            <summary>檢視該生日常紀錄（共 ${stLogs.length} 筆）</summary>
+            <ul class="bcard-daily-list">
+              ${stLogs.map((l) => `<li><strong>${escapeHtml(formatDisplayDateTime(l.timestamp).slice(0, 10))}</strong>：${escapeHtml(formatDailyLogSummary(l))}</li>`).join('')}
+            </ul>
+          </details>
+        `
+        : '<div class="muted-line">尚無平時日常紀錄（仍可直接手寫或由 AI 產出一般適應輔導紀錄）</div>';
+
+      return `
+        <article class="comment-card" data-bcard-card="${st.seat}">
+          <div class="comment-card-header">
+            <div class="comment-student-meta">
+              <span class="seat-badge">${st.seat}號</span>
+              ${nameDisplay ? `<strong>${escapeHtml(nameDisplay)}</strong>` : ''}
+              <span class="comment-stats">日常紀錄 ${stLogs.length} 筆</span>
+            </div>
+            <div class="bcard-meta-row">
+              <input type="date" data-bcard-date="${st.seat}" value="${escapeHtml(dateVal)}" aria-label="輔導紀錄日期">
+              <select data-bcard-target="${st.seat}" aria-label="晤談對象">
+                <option value="學生" ${targetVal === '學生' ? 'selected' : ''}>對象：學生</option>
+                <option value="家長" ${targetVal === '家長' ? 'selected' : ''}>對象：家長</option>
+                <option value="全班學生" ${targetVal === '全班學生' ? 'selected' : ''}>對象：全班學生</option>
+                <option value="導師" ${targetVal === '導師' ? 'selected' : ''}>對象：導師</option>
+              </select>
+            </div>
+          </div>
+          ${dailyHtml}
+          <textarea
+            class="comment-textarea"
+            rows="4"
+            data-bcard-seat="${st.seat}"
+            placeholder="點擊下方「✨ AI 彙整輔導紀錄」，將日常紀錄整理成專業、客觀、含輔導策略與後續處理的輔導 B 卡內容..."
+          >${escapeHtml(st.counselingSummary || '')}</textarea>
+          <div class="comment-card-footer">
+            <span class="char-counter" data-bcard-count="${st.seat}">${(st.counselingSummary || '').length} 字</span>
+            <div class="action-wrap">
+              <button type="button" class="btn btn-ghost btn-xs" data-copy-bcard-prompt="${st.seat}">複製提示詞</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-copy-bcard="${st.seat}">複製內容</button>
+              <button type="button" class="btn btn-primary btn-xs" data-gen-bcard="${st.seat}">✨ AI 彙整輔導紀錄</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function buildBcardPrompt(seat) {
+    const st = getStudent(seat);
+    const stLogs = state.logs
+      .filter((l) => l.seat === seat)
+      .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+    const anonymize = state.ai.bcardAnonymize !== false;
+    const studentRef = anonymize || !st?.name ? '該生' : st.name;
+
+    const sanitizeText = (text) => {
+      if (!text) return '';
+      if (anonymize && st?.name && st.name.trim()) {
+        return text.split(st.name.trim()).join('該生');
+      }
+      return text;
+    };
+
+    const dailyLines = stLogs.map((l) => {
+      const dateStr = formatDisplayDateTime(l.timestamp).slice(0, 10);
+      const kind = l.type === 'positive' ? '正向表現' : '待關注／輔導';
+      const tags = (l.tags || []).join('、');
+      const note = sanitizeText(l.note || '');
+      const action = sanitizeText(l.actionTaken || '');
+      return `- [${dateStr} ${kind}] ${tags ? `(${tags}) ` : ''}${note}${action ? `；導師處理：${action}` : ''}`;
+    });
+
+    const formatMode = state.ai.bcardFormat || 'narrative';
+    const formatInstruction = formatMode === 'fourparts'
+      ? [
+        '輸出格式：請嚴格依台南市輔導紀錄四大要點分為（一）（二）（三）（四）四行輸出：',
+        `（一）${studentRef}行為問題類型為【從 ${TAINAN_PROBLEM_TYPES.join('、')} 擇一】：客觀描述事實經過`,
+        `（二）輔導方式為【從 ${TAINAN_METHOD_TYPES.join('、')} 擇一】：具體描述導師採行的輔導策略與引導方式`,
+        `（三）${studentRef}回應【從 ${TAINAN_RESPONSE_TYPES.join('、')} 擇一】：描述學生的回應與輔導成效`,
+        `（四）後續處理方式為【從 ${TAINAN_FOLLOWUP_TYPES.join('、')} 擇一】：描述後續追蹤、親師聯繫或持續關注計畫`
+      ].join('\n')
+      : [
+        '輸出格式：請整理成「一段完整、流暢、專業的輔導 B 卡綜合敘述」（約 120～220 字，可適度分段或單段），內容必須依序自然涵蓋：',
+        '1. 該生本學期在學校生活、學習、人際或情緒上的客觀具體觀察（可包含優勢能力展現與需輔導之具體事實，並交代觀察或反映來源）。',
+        `2. 導師針對上述情形實際採行的輔導方式與策略（可融入台南市輔導方式如：${TAINAN_METHOD_TYPES.slice(0, 10).join('、')}）。`,
+        '3. 學生經輔導後的回應、態度轉變或策略成效。',
+        '4. 後續處理與追蹤計畫（如聯繫家長、持續關注、初級輔導或調整輔導策略）。'
+      ].join('\n');
+
+    const systemPrompt =
+      '你是一位精通台灣中小學輔導法規與「輔導資料 B 卡」撰寫規範的資深輔導教師。' +
+      '因為法定代理人依法得申請調閱輔導紀錄，撰寫時必須嚴格遵守「一心無二」原則：' +
+      '1. 全部採用中性、客觀、可觀察的事實描述，徹底移除任何情緒化字眼或主觀價值判斷（絕不可出現「生活習慣很差、懶散、隨便、髒亂、態度差、愛講話、很笨」等詞）。' +
+      '2. 絕不寫成成績單評語（不可出現「乖巧懂事、老師小幫手、多肯努力就更好了」等評語語氣），也不要寫成零碎日期流水帳。' +
+      '3. 聚焦在「具體觀察事實 → 導師輔導策略與作為 → 學生回應與成效 → 後續處理與持續關注」。' +
+      '4. 只輸出最終可直接貼入校務系統的輔導紀錄正文，不要加標題、引號或額外說明。';
+
+    const userPrompt = [
+      `請將「${studentRef}」本學期的日常紀錄，彙整為一份可直接匯入台南市校務系統的輔導 B 卡紀錄：`,
+      dailyLines.length > 0
+        ? `【平時日常紀錄】\n${dailyLines.join('\n')}`
+        : '【平時日常紀錄】本學期無特殊違規或重大異常事件，日常作息、學習與同儕互動整體穩定，請撰寫一份簡明客觀的初級預防關懷與學習適應觀察輔導紀錄。',
+      '',
+      formatInstruction
+    ].join('\n');
+
+    return { systemPrompt, userPrompt };
+  }
+
+  async function generateSingleBcard(seat, btnEl) {
+    const st = getStudent(seat);
+    if (!st) return;
+
+    const origText = btnEl ? btnEl.textContent : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '彙整中...';
+    }
+
+    try {
+      const { systemPrompt, userPrompt } = buildBcardPrompt(seat);
+      const summary = await callGeminiApi(systemPrompt, userPrompt);
+      st.counselingSummary = summary;
+      if (!st.counselingDate) st.counselingDate = todayDateInputValue();
+      if (!st.counselingTarget) st.counselingTarget = state.ai.bcardDefaultTarget || '學生';
+      saveState();
+
+      const ta = document.querySelector(`textarea[data-bcard-seat="${seat}"]`);
+      const counter = document.querySelector(`[data-bcard-count="${seat}"]`);
+      if (ta) ta.value = summary;
+      if (counter) counter.textContent = `${summary.length} 字`;
+      showToast(`${seat}號 輔導 B 卡已彙整完成`);
+    } catch (err) {
+      showToast(`彙整失敗：${err.message}`, 3600);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = origText;
+      }
+    }
+  }
+
+  async function runBatchBcard() {
+    if (!state.ai.apiKey?.trim()) {
+      showToast('請先到「設定」填入 Gemini API Key', 3000);
+      switchTab('settings');
+      return;
+    }
+
+    const targets = [...state.students]
+      .sort((a, b) => a.seat - b.seat)
+      .filter((s) => !(s.counselingSummary || '').trim() && state.logs.some((l) => l.seat === s.seat));
+
+    if (targets.length === 0) {
+      showToast('有日常紀錄的學生都已彙整完成！若要為無紀錄學生撰寫，請點單筆「AI 彙整」');
+      return;
+    }
+
+    bcardAbortController = new AbortController();
+    const wrap = document.getElementById('bcardProgressWrap');
+    const bar = document.getElementById('bcardProgressBar');
+    const textEl = document.getElementById('bcardProgressText');
+    const btnBatch = document.getElementById('btnBatchBcard');
+
+    wrap.hidden = false;
+    btnBatch.disabled = true;
+    bar.max = targets.length;
+    bar.value = 0;
+
+    let doneCount = 0;
+    let failCount = 0;
+
+    for (const st of targets) {
+      if (bcardAbortController.signal.aborted) break;
+      textEl.textContent = `正在彙整 ${st.seat}號 輔導 B 卡（${doneCount + 1} / ${targets.length}）...`;
+      try {
+        const { systemPrompt, userPrompt } = buildBcardPrompt(st.seat);
+        const summary = await callGeminiApi(systemPrompt, userPrompt, bcardAbortController.signal);
+        st.counselingSummary = summary;
+        if (!st.counselingDate) st.counselingDate = todayDateInputValue();
+        if (!st.counselingTarget) st.counselingTarget = state.ai.bcardDefaultTarget || '學生';
+        saveState();
+
+        const ta = document.querySelector(`textarea[data-bcard-seat="${st.seat}"]`);
+        const counter = document.querySelector(`[data-bcard-count="${st.seat}"]`);
+        if (ta) ta.value = summary;
+        if (counter) counter.textContent = `${summary.length} 字`;
+      } catch (err) {
+        if (err.name === 'AbortError') break;
+        failCount++;
+        console.error(`座號 ${st.seat} 彙整失敗:`, err);
+      }
+      doneCount++;
+      bar.value = doneCount;
+      if (doneCount < targets.length && !bcardAbortController.signal.aborted) {
+        await new Promise((r) => setTimeout(r, 900));
+      }
+    }
+
+    wrap.hidden = true;
+    btnBatch.disabled = false;
+    const cancelled = bcardAbortController.signal.aborted;
+    bcardAbortController = null;
+
+    if (cancelled) {
+      showToast(`已停止批次彙整（已完成 ${doneCount - failCount} 位）`);
+    } else if (failCount > 0) {
+      showToast(`批次完成：成功 ${doneCount - failCount} 位，失敗 ${failCount} 位`, 3500);
+    } else {
+      showToast(`已完成全部 ${doneCount} 位學生的輔導 B 卡彙整！`);
+    }
+  }
+
+  function renderReportSubtab() {
     document.getElementById('aiMaxChars').value = String(state.ai.maxChars || 80);
     document.getElementById('aiTone').value = state.ai.tone || 'sandwich';
     document.getElementById('aiAnonymize').checked = state.ai.anonymize !== false;
@@ -862,13 +1038,11 @@
       for (const tag of (log.tags || [])) {
         targetMap[tag] = (targetMap[tag] || 0) + 1;
       }
-      if (hasTainanStructuredData(log.tainan) || log.note) {
+      if (log.note || log.actionTaken) {
         const dateStr = formatDisplayDateTime(log.timestamp).slice(0, 10);
         const label = log.type === 'positive' ? '正向' : '待改進';
-        const content = hasTainanStructuredData(log.tainan)
-          ? formatTainanCounselingContent(log, { respectPrivacy: anonymize }).replace(/\n/g, ' ')
-          : sanitizeText(log.note);
-        details.push(`- [${dateStr} ${label}] ${(log.tags || []).join('、')}：${sanitizeText(content)}`);
+        const content = sanitizeText(formatDailyLogSummary(log));
+        details.push(`- [${dateStr} ${label}] ${content}`);
       }
     }
 
@@ -1109,47 +1283,46 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function buildTainanExportMatrix(logs) {
+  function buildBcardTainanMatrix() {
     const header = [
       '學年', '學期', '學號', '班級代碼', '座號', '年級',
       '日期', '晤談對象', '輔導內容要點', '他校記錄者', '記錄者學校'
     ];
-    const rows = logs.map((l) => {
-      const st = getStudent(l.seat);
-      return [
-        state.academicYear ? Number(state.academicYear) || state.academicYear : '',
-        state.term ? Number(state.term) || state.term : '',
-        String(st?.studentId || ''),
-        String(state.classCode || ''),
-        pad2(l.seat),
-        state.gradeLevel ? Number(state.gradeLevel) || state.gradeLevel : '',
-        formatYyyymmdd(l.timestamp),
-        l.interviewTarget || '學生',
-        formatTainanCounselingContent(l),
-        '',
-        ''
-      ];
-    });
+    const sorted = [...state.students]
+      .sort((a, b) => a.seat - b.seat)
+      .filter((st) => (st.counselingSummary || '').trim().length > 0);
+
+    const rows = sorted.map((st) => [
+      state.academicYear ? Number(state.academicYear) || state.academicYear : '',
+      state.term ? Number(state.term) || state.term : '',
+      String(st.studentId || ''),
+      String(state.classCode || ''),
+      pad2(st.seat),
+      state.gradeLevel ? Number(state.gradeLevel) || state.gradeLevel : '',
+      formatYyyymmdd(st.counselingDate || todayDateInputValue()),
+      st.counselingTarget || state.ai.bcardDefaultTarget || '學生',
+      st.counselingSummary.trim(),
+      '',
+      ''
+    ]);
     return { header, rows };
   }
 
-  function exportLogsTainanExcel() {
-    const logs = getFilteredLogs();
-    if (logs.length === 0) {
-      showToast('目前沒有可匯出的紀錄');
+  function exportBcardTainanExcel() {
+    const { header, rows } = buildBcardTainanMatrix();
+    if (rows.length === 0) {
+      showToast('尚未有已填寫／彙整完成的輔導 B 卡內容');
       return;
     }
-    const { header, rows } = buildTainanExportMatrix(logs);
     const dateStamp = toLocalDateTimeInputValue().slice(0, 10);
 
     if (typeof window.XLSX === 'undefined') {
       showToast('離線模式無法載入 Excel 元件，已改用同格式 CSV 匯出', 3000);
-      exportLogsCsv();
+      exportBcardTainanCsv();
       return;
     }
 
     const ws = window.XLSX.utils.aoa_to_sheet([header, ...rows]);
-    // 確保座號、學號、班級代碼、日期維持文字格式（保留前導 0，不變小數點）
     for (let r = 1; r <= rows.length; r++) {
       for (const c of [2, 3, 4, 6]) {
         const addr = window.XLSX.utils.encode_cell({ r, c });
@@ -1158,28 +1331,53 @@
     }
     ws['!cols'] = [
       { wch: 6 }, { wch: 6 }, { wch: 12 }, { wch: 10 }, { wch: 6 },
-      { wch: 6 }, { wch: 12 }, { wch: 10 }, { wch: 60 }, { wch: 12 }, { wch: 14 }
+      { wch: 6 }, { wch: 12 }, { wch: 10 }, { wch: 68 }, { wch: 12 }, { wch: 14 }
     ];
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, '輔導紀錄');
     window.XLSX.writeFile(wb, `${state.className}_台南市輔導紀錄_${dateStamp}.xlsx`);
-    showToast('已匯出台南市格式 Excel (.xlsx)');
+    showToast(`已匯出 ${rows.length} 位學生的台南市輔導 Excel (.xlsx)`);
   }
 
-  function exportLogsCsv() {
-    const logs = getFilteredLogs();
-    if (logs.length === 0) {
-      showToast('目前沒有可匯出的紀錄');
+  function exportBcardTainanCsv() {
+    const { header, rows } = buildBcardTainanMatrix();
+    if (rows.length === 0) {
+      showToast('尚未有已填寫／彙整完成的輔導 B 卡內容');
       return;
     }
-    const { header, rows } = buildTainanExportMatrix(logs);
     const csv = '\uFEFF' + [
       header.map(csvCell).join(','),
       ...rows.map((r) => r.map(csvCell).join(','))
     ].join('\r\n');
     const dateStamp = toLocalDateTimeInputValue().slice(0, 10);
     downloadFile(`${state.className}_台南市輔導紀錄_${dateStamp}.csv`, csv, 'text/csv;charset=utf-8');
-    showToast('已匯出台南市格式 CSV');
+    showToast(`已匯出 ${rows.length} 位學生的台南市輔導 CSV`);
+  }
+
+  function exportLogsCsv() {
+    const logs = getFilteredLogs();
+    if (logs.length === 0) {
+      showToast('目前沒有可匯出的日常紀錄');
+      return;
+    }
+    const header = ['日期時間', '座號', '姓名', '類型', '晤談對象', '行為標籤', '事件原貌', '老師輔導方式'];
+    const rows = logs.map((l) => {
+      const st = getStudent(l.seat);
+      return [
+        formatDisplayDateTime(l.timestamp),
+        pad2(l.seat),
+        st?.name || '',
+        l.type === 'positive' ? '正向表現' : '待改進/輔導',
+        l.interviewTarget || '學生',
+        (l.tags || []).join('、'),
+        l.note || '',
+        l.actionTaken || ''
+      ].map(csvCell).join(',');
+    });
+    const csv = '\uFEFF' + [header.map(csvCell).join(','), ...rows].join('\r\n');
+    const dateStamp = toLocalDateTimeInputValue().slice(0, 10);
+    downloadFile(`${state.className}_日常紀錄明細_${dateStamp}.csv`, csv, 'text/csv;charset=utf-8');
+    showToast('已匯出日常紀錄明細 CSV');
   }
 
   function exportCommentsCsv() {
@@ -1316,13 +1514,20 @@
     });
 
     document.getElementById('logForm').addEventListener('submit', handleSaveLogForm);
-    document.getElementById('btnAiFormatTainan').addEventListener('click', aiFormatTainanFourParts);
+    document.getElementById('btnAiSuggestStrategy').addEventListener('click', aiSuggestCounselingStrategy);
+    document.getElementById('btnApplySuggestion').addEventListener('click', () => {
+      if (!latestAiSuggestionText) return;
+      const actionInput = document.getElementById('logActionInput');
+      actionInput.value = actionInput.value
+        ? `${actionInput.value}\n${latestAiSuggestionText}`
+        : latestAiSuggestionText;
+      showToast('已帶入下方輔導處理欄，可再依實際做法微調');
+    });
 
     // Logs tab filters & actions
     document.getElementById('logStudentFilter').addEventListener('change', renderLogsTab);
     document.getElementById('logTypeFilter').addEventListener('change', renderLogsTab);
     document.getElementById('logSearchInput').addEventListener('input', renderLogsTab);
-    document.getElementById('btnExportLogsExcel').addEventListener('click', exportLogsTainanExcel);
     document.getElementById('btnExportLogsCsv').addEventListener('click', exportLogsCsv);
 
     document.getElementById('logsList').addEventListener('click', async (e) => {
@@ -1330,8 +1535,8 @@
       if (copyBtn) {
         const log = state.logs.find((l) => l.id === copyBtn.dataset.copyLog);
         if (log) {
-          await navigator.clipboard.writeText(formatTainanCounselingContent(log));
-          showToast('已複製輔導內容要點');
+          await navigator.clipboard.writeText(formatDailyLogSummary(log));
+          showToast('已複製日常紀錄');
         }
         return;
       }
@@ -1343,11 +1548,90 @@
       }
       const delBtn = e.target.closest('[data-delete-log]');
       if (delBtn) {
-        if (!confirm('確定要刪除這筆輔導紀錄嗎？')) return;
+        if (!confirm('確定要刪除這筆日常紀錄嗎？')) return;
         state.logs = state.logs.filter((l) => l.id !== delBtn.dataset.deleteLog);
         saveState();
         renderLogsTab();
         showToast('已刪除紀錄');
+      }
+    });
+
+    // Subtab switcher (B-Card vs Report Card)
+    document.querySelectorAll('.subtab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchSubtab(btn.dataset.subtab));
+    });
+
+    // B-Card controls
+    document.getElementById('bcardFormat').addEventListener('change', (e) => {
+      state.ai.bcardFormat = e.target.value;
+      saveState();
+    });
+    document.getElementById('bcardDefaultTarget').addEventListener('change', (e) => {
+      state.ai.bcardDefaultTarget = e.target.value;
+      saveState();
+    });
+    document.getElementById('bcardAnonymize').addEventListener('change', (e) => {
+      state.ai.bcardAnonymize = e.target.checked;
+      saveState();
+    });
+    document.getElementById('btnBatchBcard').addEventListener('click', runBatchBcard);
+    document.getElementById('btnCancelBcard').addEventListener('click', () => {
+      if (bcardAbortController) bcardAbortController.abort();
+    });
+    document.getElementById('btnExportBcardExcel').addEventListener('click', exportBcardTainanExcel);
+    document.getElementById('btnExportBcardCsv').addEventListener('click', exportBcardTainanCsv);
+
+    const bcardList = document.getElementById('bcardList');
+    bcardList.addEventListener('input', (e) => {
+      if (e.target.matches('[data-bcard-seat]')) {
+        const seat = Number(e.target.dataset.bcardSeat);
+        const st = getStudent(seat);
+        if (st) {
+          st.counselingSummary = e.target.value;
+          saveState();
+          const counter = document.querySelector(`[data-bcard-count="${seat}"]`);
+          if (counter) counter.textContent = `${st.counselingSummary.length} 字`;
+        }
+      }
+    });
+    bcardList.addEventListener('change', (e) => {
+      if (e.target.matches('[data-bcard-date]')) {
+        const st = getStudent(Number(e.target.dataset.bcardDate));
+        if (st) {
+          st.counselingDate = e.target.value;
+          saveState();
+        }
+      } else if (e.target.matches('[data-bcard-target]')) {
+        const st = getStudent(Number(e.target.dataset.bcardTarget));
+        if (st) {
+          st.counselingTarget = e.target.value;
+          saveState();
+        }
+      }
+    });
+    bcardList.addEventListener('click', async (e) => {
+      const genBtn = e.target.closest('[data-gen-bcard]');
+      if (genBtn) {
+        await generateSingleBcard(Number(genBtn.dataset.genBcard), genBtn);
+        return;
+      }
+      const copyBtn = e.target.closest('[data-copy-bcard]');
+      if (copyBtn) {
+        const st = getStudent(Number(copyBtn.dataset.copyBcard));
+        if (!st?.counselingSummary?.trim()) {
+          showToast('尚未產生或輸入輔導 B 卡內容');
+          return;
+        }
+        await navigator.clipboard.writeText(st.counselingSummary.trim());
+        showToast(`${st.seat}號 輔導紀錄已複製`);
+        return;
+      }
+      const copyPromptBtn = e.target.closest('[data-copy-bcard-prompt]');
+      if (copyPromptBtn) {
+        const seat = Number(copyPromptBtn.dataset.copyBcardPrompt);
+        const { systemPrompt, userPrompt } = buildBcardPrompt(seat);
+        await navigator.clipboard.writeText(`${systemPrompt}\n\n${userPrompt}`);
+        showToast(`${seat}號 彙整提示詞已複製`);
       }
     });
 
@@ -1543,7 +1827,10 @@
           name,
           studentId: studentId || prev?.studentId || '',
           grade: prev?.grade || '',
-          comment: prev?.comment || ''
+          comment: prev?.comment || '',
+          counselingSummary: prev?.counselingSummary || '',
+          counselingDate: prev?.counselingDate || '',
+          counselingTarget: prev?.counselingTarget || '學生'
         });
       }
 
@@ -1629,7 +1916,6 @@
   // Init
   // =========================================================
   function init() {
-    populateTainanSelects();
     setupDialogBehaviors();
     setupVoiceInput();
     bindEvents();

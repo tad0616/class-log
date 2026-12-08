@@ -76,8 +76,7 @@
         </div>
         <div class="filter-row">
           <input type="search" id="logSearchInput" placeholder="搜尋標籤或備註關鍵字..." aria-label="搜尋紀錄">
-          <button type="button" id="btnExportLogsExcel" class="btn btn-primary btn-sm">匯出台南市 Excel</button>
-          <button type="button" id="btnExportLogsCsv" class="btn btn-secondary btn-sm">CSV</button>
+          <button type="button" id="btnExportLogsCsv" class="btn btn-secondary btn-sm">匯出日常 CSV</button>
         </div>
       </div>
 
@@ -85,50 +84,98 @@
       <div id="logsList" class="logs-list"></div>
     </section>
 
-    <!-- 分頁 3：成績與 AI 評語 -->
-    <section id="tab-comments" class="tab-panel" aria-label="成績與期末評語" hidden>
-      <div class="toolbar-card">
-        <div class="comment-controls-grid">
-          <label class="field-inline">
-            <span>字數上限</span>
-            <select id="aiMaxChars">
-              <option value="60">約 60 字</option>
-              <option value="80" selected>約 80 字</option>
-              <option value="100">約 100 字</option>
-              <option value="120">約 120 字</option>
-            </select>
-          </label>
-          <label class="field-inline">
-            <span>評語語氣</span>
-            <select id="aiTone">
-              <option value="sandwich" selected>溫和鼓勵（三明治法）</option>
-              <option value="objective">客觀具體（簡潔條理）</option>
-              <option value="warm">親切溫暖（導師口吻）</option>
-            </select>
-          </label>
-        </div>
-
-        <label class="checkbox-row">
-          <input type="checkbox" id="aiAnonymize" checked>
-          <span>去識別化保護（送給 AI 時自動以「該生」取代真實姓名）</span>
-        </label>
-
-        <div class="action-wrap">
-          <button type="button" id="btnOpenBatchGrades" class="btn btn-secondary btn-sm">批次貼上成績</button>
-          <button type="button" id="btnBatchGenerate" class="btn btn-primary btn-sm">✨ 批次生成未寫評語</button>
-          <button type="button" id="btnExportCommentsCsv" class="btn btn-secondary btn-sm">匯出評語 CSV</button>
-        </div>
-
-        <div id="batchProgressWrap" class="batch-progress" hidden>
-          <div class="batch-progress-header">
-            <span id="batchProgressText">準備生成中...</span>
-            <button type="button" id="btnCancelBatch" class="btn btn-danger btn-xs">停止</button>
-          </div>
-          <progress id="batchProgressBar" value="0" max="100"></progress>
-        </div>
+    <!-- 分頁 3：輔導 B 卡彙整 & 期末評語 -->
+    <section id="tab-comments" class="tab-panel" aria-label="輔導彙整與期末評語" hidden>
+      <div class="subtab-bar" role="tablist" aria-label="期末輸出模式">
+        <button type="button" class="subtab-btn active" data-subtab="bcard" role="tab" aria-selected="true">📝 輔導 B 卡彙整</button>
+        <button type="button" class="subtab-btn" data-subtab="report" role="tab" aria-selected="false">🌟 成績與期末評語</button>
       </div>
 
-      <div id="commentsList" class="comments-list"></div>
+      <!-- 子分頁 A：輔導 B 卡彙整 -->
+      <div id="subtab-bcard" class="subtab-panel">
+        <div class="toolbar-card">
+          <div class="comment-controls-grid">
+            <label class="field-inline">
+              <span>撰寫格式</span>
+              <select id="bcardFormat">
+                <option value="narrative" selected>完整敘述（輔導 B 卡標準，一心無二）</option>
+                <option value="fourparts">台南市四要點（一～四條列）</option>
+              </select>
+            </label>
+            <label class="field-inline">
+              <span>預設晤談對象</span>
+              <select id="bcardDefaultTarget">
+                <option value="學生" selected>學生</option>
+                <option value="家長">家長</option>
+                <option value="全班學生">全班學生</option>
+              </select>
+            </label>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="bcardAnonymize" checked>
+            <span>去識別化送出（送給 AI 時自動用「該生」取代真實姓名，回傳後可依需要保留或替換）</span>
+          </label>
+          <div class="action-wrap">
+            <button type="button" id="btnBatchBcard" class="btn btn-primary btn-sm">✨ 批次彙整有紀錄學生</button>
+            <button type="button" id="btnExportBcardExcel" class="btn btn-secondary btn-sm">📥 匯出台南市 Excel (.xlsx)</button>
+            <button type="button" id="btnExportBcardCsv" class="btn btn-secondary btn-sm">CSV</button>
+          </div>
+          <div id="bcardProgressWrap" class="batch-progress" hidden>
+            <div class="batch-progress-header">
+              <span id="bcardProgressText">準備彙整中...</span>
+              <button type="button" id="btnCancelBcard" class="btn btn-danger btn-xs">停止</button>
+            </div>
+            <progress id="bcardProgressBar" value="0" max="100"></progress>
+          </div>
+        </div>
+        <div id="bcardList" class="comments-list"></div>
+      </div>
+
+      <!-- 子分頁 B：成績與期末評語 -->
+      <div id="subtab-report" class="subtab-panel" hidden>
+        <div class="toolbar-card">
+          <div class="comment-controls-grid">
+            <label class="field-inline">
+              <span>字數上限</span>
+              <select id="aiMaxChars">
+                <option value="60">約 60 字</option>
+                <option value="80" selected>約 80 字</option>
+                <option value="100">約 100 字</option>
+                <option value="120">約 120 字</option>
+              </select>
+            </label>
+            <label class="field-inline">
+              <span>評語語氣</span>
+              <select id="aiTone">
+                <option value="sandwich" selected>溫和鼓勵（三明治法）</option>
+                <option value="objective">客觀具體（簡潔條理）</option>
+                <option value="warm">親切溫暖（導師口吻）</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="aiAnonymize" checked>
+            <span>去識別化保護（送給 AI 時自動以「該生」取代真實姓名）</span>
+          </label>
+
+          <div class="action-wrap">
+            <button type="button" id="btnOpenBatchGrades" class="btn btn-secondary btn-sm">批次貼上成績</button>
+            <button type="button" id="btnBatchGenerate" class="btn btn-primary btn-sm">✨ 批次生成未寫評語</button>
+            <button type="button" id="btnExportCommentsCsv" class="btn btn-secondary btn-sm">匯出評語 CSV</button>
+          </div>
+
+          <div id="batchProgressWrap" class="batch-progress" hidden>
+            <div class="batch-progress-header">
+              <span id="batchProgressText">準備生成中...</span>
+              <button type="button" id="btnCancelBatch" class="btn btn-danger btn-xs">停止</button>
+            </div>
+            <progress id="batchProgressBar" value="0" max="100"></progress>
+          </div>
+        </div>
+
+        <div id="commentsList" class="comments-list"></div>
+      </div>
     </section>
 
     <!-- 分頁 4：設定 -->
@@ -250,7 +297,7 @@
     </button>
     <button type="button" class="nav-item" data-tab="comments">
       <span class="nav-icon" aria-hidden="true">✨</span>
-      <span>評語</span>
+      <span>彙整</span>
     </button>
     <button type="button" class="nav-item" data-tab="settings">
       <span class="nav-icon" aria-hidden="true">⚙️</span>
@@ -281,71 +328,47 @@
         </div>
 
         <div class="field">
-          <span>點選行為標籤（可複選）</span>
-          <div id="dialogTagChips" class="chip-grid"></div>
-        </div>
-
-        <div class="field">
-          <label for="logNoteInput">補充說明／事件原貌（選填）</label>
-          <textarea id="logNoteInput" rows="3" placeholder="例如：11/15 視覺藝術課踢同學椅子、搶暖暖包...（可先語音速記，再按下方 AI 整理成四要點）"></textarea>
+          <label for="logNoteInput">補充說明／事件原貌</label>
+          <textarea id="logNoteInput" rows="3" placeholder="先記錄客觀事件經過，例如：下課時與同學發生爭執、數學作業未交..."></textarea>
           <button type="button" id="btnVoiceInput" class="btn btn-secondary btn-voice" hidden>🎤 按一下開始語音輸入</button>
         </div>
 
-        <details id="tainanDetails" class="tainan-details">
-          <summary>📝 台南市輔導紀錄四要點（校務系統匯出格式）</summary>
-          <div class="tainan-fields">
-            <div class="tainan-ai-row">
-              <button type="button" id="btnAiFormatTainan" class="btn btn-primary btn-sm">✨ AI 依上方說明自動整理成四要點</button>
+        <div class="ai-suggest-section">
+          <button type="button" id="btnAiSuggestStrategy" class="btn btn-secondary btn-sm btn-full">💡 AI 建議輔導方式</button>
+          <div id="aiSuggestBox" class="ai-suggest-box" hidden>
+            <div class="ai-suggest-header">
+              <span>💡 AI 輔導方式建議</span>
+              <button type="button" id="btnApplySuggestion" class="btn btn-primary btn-xs">帶入下方輔導處理</button>
             </div>
-
-            <label class="field">
-              <span>晤談對象</span>
-              <select id="logInterviewTarget">
-                <option value="學生" selected>學生</option>
-                <option value="家長">家長</option>
-                <option value="導師">導師</option>
-                <option value="其他">其他</option>
-              </select>
-            </label>
-
-            <div class="tainan-part">
-              <label class="field">
-                <span>（一）學生行為問題類型</span>
-                <select id="tainanProblemType"></select>
-              </label>
-              <textarea id="tainanProblemDesc" rows="2" placeholder="事件經過說明（例如：小花告訴老師下課時一直打她）"></textarea>
-            </div>
-
-            <div class="tainan-part">
-              <label class="field">
-                <span>（二）輔導方式</span>
-                <select id="tainanMethodType"></select>
-              </label>
-              <textarea id="tainanMethodDesc" rows="2" placeholder="輔導過程說明（例如：與學生討論行為原因並引導同理他人感受）"></textarea>
-            </div>
-
-            <div class="tainan-part">
-              <label class="field">
-                <span>（三）學生回應</span>
-                <select id="tainanResponseType"></select>
-              </label>
-              <textarea id="tainanResponseDesc" rows="2" placeholder="學生反應說明（例如：表示想試著改變自己的行為）"></textarea>
-            </div>
-
-            <div class="tainan-part">
-              <label class="field">
-                <span>（四）後續處理</span>
-                <select id="tainanFollowUpType"></select>
-              </label>
-              <textarea id="tainanFollowUpDesc" rows="2" placeholder="後續追蹤方式（例如：約好 2 週後再觀察改變情形）"></textarea>
-            </div>
+            <div id="aiSuggestContent" class="ai-suggest-content"></div>
           </div>
-        </details>
+        </div>
 
-        <label class="field">
-          <span>發生時間</span>
-          <input type="datetime-local" id="logDateTimeInput">
-        </label>
+        <div class="field">
+          <label for="logActionInput">老師輔導方式／後續處理（選填）</label>
+          <textarea id="logActionInput" rows="2" placeholder="例如：個別晤談釐清原因、引導同理他人感受、約定一週後追蹤..."></textarea>
+        </div>
+
+        <div class="field">
+          <span>點選行為標籤（可複選，選填）</span>
+          <div id="dialogTagChips" class="chip-grid"></div>
+        </div>
+
+        <div class="form-grid">
+          <label class="field">
+            <span>晤談對象</span>
+            <select id="logInterviewTarget">
+              <option value="學生" selected>學生</option>
+              <option value="家長">家長</option>
+              <option value="導師">導師</option>
+              <option value="其他">其他</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>發生時間</span>
+            <input type="datetime-local" id="logDateTimeInput">
+          </label>
+        </div>
       </div>
 
       <div class="dialog-footer">

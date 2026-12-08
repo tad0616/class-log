@@ -521,83 +521,131 @@ button:focus-visible {
   color: var(--danger);
 }
 
-/* Tainan 4-part counseling collapsible */
-.tainan-details {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface-alt);
-  padding: 10px 12px;
-}
-
-.tainan-details summary {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--text-primary);
-  cursor: pointer;
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.tainan-details summary::-webkit-details-marker {
-  display: none;
-}
-
-.tainan-details summary::after {
-  content: '▾';
-  font-size: 0.95rem;
-  color: var(--text-secondary);
-  transition: transform 0.15s;
-}
-
-.tainan-details[open] summary::after {
-  transform: rotate(180deg);
-}
-
-.tainan-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.tainan-ai-row {
-  display: flex;
-}
-
-.tainan-ai-row .btn {
+.btn-full {
   width: 100%;
 }
 
-.tainan-part {
-  display: flex;
-  flex-direction: column;
+/* Subtab Switcher */
+.subtab-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
-}
-
-.tainan-part textarea {
-  min-height: 54px;
-  background: var(--bg-surface);
-}
-
-.tainan-part select,
-.tainan-fields > label select {
-  background: var(--bg-surface);
-}
-
-.log-tainan-preview {
-  margin: 6px 0 8px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  padding: 5px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg-surface-alt);
   border: 1px solid var(--border-subtle);
+}
+
+.subtab-btn {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.subtab-btn.active {
+  background: var(--bg-surface);
+  color: var(--brand);
+  box-shadow: var(--shadow-sm);
+}
+
+.subtab-panel[hidden] {
+  display: none;
+}
+
+/* AI Suggest Box inside Quick Log Dialog */
+.ai-suggest-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-suggest-box {
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+  padding: 10px 12px;
+}
+
+.ai-suggest-box[hidden] {
+  display: none;
+}
+
+.ai-suggest-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.ai-suggest-content {
   font-size: 0.88rem;
-  line-height: 1.65;
+  line-height: 1.6;
+  color: var(--text-primary);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.log-action-line {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  border-left: 3px solid var(--brand);
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bcard-daily-details {
+  margin-bottom: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  padding: 7px 10px;
+  font-size: 0.84rem;
+}
+
+.bcard-daily-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.bcard-daily-list {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text-primary);
+}
+
+.bcard-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.bcard-meta-row input[type="date"],
+.bcard-meta-row select {
+  width: auto;
+  padding: 5px 8px;
+  font-size: 0.84rem;
 }
 
 .action-wrap {
