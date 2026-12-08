@@ -44,7 +44,8 @@
       comment: '',
       counselingSummary: '',
       counselingDate: '',
-      counselingTarget: '學生'
+      counselingTarget: '學生',
+      counselingExported: false
     }));
   }
 
@@ -70,7 +71,8 @@
         anonymize: true,
         bcardFormat: 'narrative',
         bcardDefaultTarget: '學生',
-        bcardAnonymize: true
+        bcardAnonymize: true,
+        bcardOnlyUnexported: true
       },
       ui: {
         privacyMode: false
@@ -737,9 +739,29 @@
     document.getElementById('bcardFormat').value = state.ai.bcardFormat || 'narrative';
     document.getElementById('bcardDefaultTarget').value = state.ai.bcardDefaultTarget || '學生';
     document.getElementById('bcardAnonymize').checked = state.ai.bcardAnonymize !== false;
+    document.getElementById('bcardOnlyUnexported').checked = state.ai.bcardOnlyUnexported !== false;
+
+    const sortedAll = [...state.students].sort((a, b) => a.seat - b.seat);
+    const completedCount = sortedAll.filter((s) => (s.counselingSummary || '').trim().length > 0).length;
+    const exportedCount = sortedAll.filter((s) => s.counselingExported && (s.counselingSummary || '').trim().length > 0).length;
+
+    const bar = document.getElementById('bcardCompletionBar');
+    bar.max = Math.max(1, sortedAll.length);
+    bar.value = completedCount;
+    document.getElementById('bcardCompletionText').textContent =
+      `全班完成度：${completedCount} / ${sortedAll.length} 位（已匯出 ${exportedCount} 位）`;
+
+    const onlyIncomplete = document.getElementById('bcardOnlyIncomplete').checked;
+    const sorted = onlyIncomplete
+      ? sortedAll.filter((s) => !(s.counselingSummary || '').trim())
+      : sortedAll;
 
     const listEl = document.getElementById('bcardList');
-    const sorted = [...state.students].sort((a, b) => a.seat - b.seat);
+    if (sorted.length === 0) {
+      listEl.innerHTML = '<div class="empty-state">🎉 全班所有座號都已完成輔導 B 卡紀錄！</div>';
+      return;
+    }
+
     const todayVal = todayDateInputValue();
 
     listEl.innerHTML = sorted.map((st) => {
@@ -749,6 +771,9 @@
       const nameDisplay = state.ui.privacyMode ? '' : st.name;
       const dateVal = st.counselingDate || todayVal;
       const targetVal = st.counselingTarget || state.ai.bcardDefaultTarget || '學生';
+      const exportedBadge = st.counselingExported && (st.counselingSummary || '').trim()
+        ? '<span class="exported-badge">✓ 已匯出</span>'
+        : '';
 
       const dailyHtml = stLogs.length > 0
         ? `
@@ -768,15 +793,11 @@
               <span class="seat-badge">${st.seat}號</span>
               ${nameDisplay ? `<strong>${escapeHtml(nameDisplay)}</strong>` : ''}
               <span class="comment-stats">日常紀錄 ${stLogs.length} 筆</span>
+              ${exportedBadge}
             </div>
             <div class="bcard-meta-row">
               <input type="date" data-bcard-date="${st.seat}" value="${escapeHtml(dateVal)}" aria-label="輔導紀錄日期">
-              <select data-bcard-target="${st.seat}" aria-label="晤談對象">
-                <option value="學生" ${targetVal === '學生' ? 'selected' : ''}>對象：學生</option>
-                <option value="家長" ${targetVal === '家長' ? 'selected' : ''}>對象：家長</option>
-                <option value="全班學生" ${targetVal === '全班學生' ? 'selected' : ''}>對象：全班學生</option>
-                <option value="導師" ${targetVal === '導師' ? 'selected' : ''}>對象：導師</option>
-              </select>
+              <input type="text" list="interviewTargetOptions" data-bcard-target="${st.seat}" value="${escapeHtml(targetVal)}" placeholder="晤談對象" aria-label="晤談對象">
             </div>
           </div>
           ${dailyHtml}
@@ -835,11 +856,13 @@
         `（四）後續處理方式為【從 ${TAINAN_FOLLOWUP_TYPES.join('、')} 擇一】：描述後續追蹤、親師聯繫或持續關注計畫`
       ].join('\n')
       : [
-        '輸出格式：請整理成「一段完整、流暢、專業的輔導 B 卡綜合敘述」（約 120～220 字，可適度分段或單段），內容必須依序自然涵蓋：',
+        '輸出格式：請整理成「一段完整、精煉、專業的輔導 B 卡綜合敘述」（約 100～170 字），主詞統一使用「該生」或「學生」，內容必須依序自然涵蓋：',
         '1. 該生本學期在學校生活、學習、人際或情緒上的客觀具體觀察（可包含優勢能力展現與需輔導之具體事實，並交代觀察或反映來源）。',
         `2. 導師針對上述情形實際採行的輔導方式與策略（可融入台南市輔導方式如：${TAINAN_METHOD_TYPES.slice(0, 10).join('、')}）。`,
         '3. 學生經輔導後的回應、態度轉變或策略成效。',
-        '4. 後續處理與追蹤計畫（如聯繫家長、持續關注、初級輔導或調整輔導策略）。'
+        '4. 後續處理與追蹤計畫（如聯繫家長、持續關注、初級輔導或強化自我管理）。',
+        '',
+        '參考優良文風範例：「觀察學生專注力較不足，經常需要導師提醒，如上課未主動拿出課本、科任課排隊時未能及時入列等。雖已採取獎勵及提醒措施，成效仍有限。導師引導學生建立固定生活常規，透過明確指令、分段提醒及自我檢核，培養主動完成課前準備的習慣。學生若能主動完成任務，立即給予正向肯定，後續持續觀察並加強自我管理能力。」'
       ].join('\n');
 
     const systemPrompt =
@@ -876,14 +899,12 @@
       const { systemPrompt, userPrompt } = buildBcardPrompt(seat);
       const summary = await callGeminiApi(systemPrompt, userPrompt);
       st.counselingSummary = summary;
+      st.counselingExported = false;
       if (!st.counselingDate) st.counselingDate = todayDateInputValue();
       if (!st.counselingTarget) st.counselingTarget = state.ai.bcardDefaultTarget || '學生';
       saveState();
 
-      const ta = document.querySelector(`textarea[data-bcard-seat="${seat}"]`);
-      const counter = document.querySelector(`[data-bcard-count="${seat}"]`);
-      if (ta) ta.value = summary;
-      if (counter) counter.textContent = `${summary.length} 字`;
+      renderBcardSubtab();
       showToast(`${seat}號 輔導 B 卡已彙整完成`);
     } catch (err) {
       showToast(`彙整失敗：${err.message}`, 3600);
@@ -932,6 +953,7 @@
         const { systemPrompt, userPrompt } = buildBcardPrompt(st.seat);
         const summary = await callGeminiApi(systemPrompt, userPrompt, bcardAbortController.signal);
         st.counselingSummary = summary;
+        st.counselingExported = false;
         if (!st.counselingDate) st.counselingDate = todayDateInputValue();
         if (!st.counselingTarget) st.counselingTarget = state.ai.bcardDefaultTarget || '學生';
         saveState();
@@ -956,6 +978,7 @@
     btnBatch.disabled = false;
     const cancelled = bcardAbortController.signal.aborted;
     bcardAbortController = null;
+    renderBcardSubtab();
 
     if (cancelled) {
       showToast(`已停止批次彙整（已完成 ${doneCount - failCount} 位）`);
@@ -1283,16 +1306,27 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function fileTimeStamp() {
+    const d = new Date();
+    return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+  }
+
   function buildBcardTainanMatrix() {
     const header = [
       '學年', '學期', '學號', '班級代碼', '座號', '年級',
       '日期', '晤談對象', '輔導內容要點', '他校記錄者', '記錄者學校'
     ];
-    const sorted = [...state.students]
+    const onlyUnexported = state.ai.bcardOnlyUnexported !== false;
+    const exportedStudents = [...state.students]
       .sort((a, b) => a.seat - b.seat)
-      .filter((st) => (st.counselingSummary || '').trim().length > 0);
+      .filter((st) => {
+        const hasText = (st.counselingSummary || '').trim().length > 0;
+        if (!hasText) return false;
+        if (onlyUnexported && st.counselingExported) return false;
+        return true;
+      });
 
-    const rows = sorted.map((st) => [
+    const rows = exportedStudents.map((st) => [
       state.academicYear ? Number(state.academicYear) || state.academicYear : '',
       state.term ? Number(state.term) || state.term : '',
       String(st.studentId || ''),
@@ -1300,21 +1334,21 @@
       pad2(st.seat),
       state.gradeLevel ? Number(state.gradeLevel) || state.gradeLevel : '',
       formatYyyymmdd(st.counselingDate || todayDateInputValue()),
-      st.counselingTarget || state.ai.bcardDefaultTarget || '學生',
+      (st.counselingTarget || state.ai.bcardDefaultTarget || '學生').trim(),
       st.counselingSummary.trim(),
       '',
       ''
     ]);
-    return { header, rows };
+    return { header, rows, exportedStudents };
   }
 
   function exportBcardTainanExcel() {
-    const { header, rows } = buildBcardTainanMatrix();
+    const { header, rows, exportedStudents } = buildBcardTainanMatrix();
     if (rows.length === 0) {
-      showToast('尚未有已填寫／彙整完成的輔導 B 卡內容');
+      showToast('沒有符合條件的輔導 B 卡可匯出（若要重匯，請取消勾選「僅匯出尚未匯出」）', 3200);
       return;
     }
-    const dateStamp = toLocalDateTimeInputValue().slice(0, 10);
+    const stamp = fileTimeStamp();
 
     if (typeof window.XLSX === 'undefined') {
       showToast('離線模式無法載入 Excel 元件，已改用同格式 CSV 匯出', 3000);
@@ -1331,26 +1365,34 @@
     }
     ws['!cols'] = [
       { wch: 6 }, { wch: 6 }, { wch: 12 }, { wch: 10 }, { wch: 6 },
-      { wch: 6 }, { wch: 12 }, { wch: 10 }, { wch: 68 }, { wch: 12 }, { wch: 14 }
+      { wch: 6 }, { wch: 12 }, { wch: 12 }, { wch: 68 }, { wch: 12 }, { wch: 14 }
     ];
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, '輔導紀錄');
-    window.XLSX.writeFile(wb, `${state.className}_台南市輔導紀錄_${dateStamp}.xlsx`);
+    window.XLSX.writeFile(wb, `${state.className}_台南市輔導紀錄_${stamp}.xlsx`);
+
+    for (const st of exportedStudents) st.counselingExported = true;
+    saveState();
+    renderBcardSubtab();
     showToast(`已匯出 ${rows.length} 位學生的台南市輔導 Excel (.xlsx)`);
   }
 
   function exportBcardTainanCsv() {
-    const { header, rows } = buildBcardTainanMatrix();
+    const { header, rows, exportedStudents } = buildBcardTainanMatrix();
     if (rows.length === 0) {
-      showToast('尚未有已填寫／彙整完成的輔導 B 卡內容');
+      showToast('沒有符合條件的輔導 B 卡可匯出（若要重匯，請取消勾選「僅匯出尚未匯出」）', 3200);
       return;
     }
     const csv = '\uFEFF' + [
       header.map(csvCell).join(','),
       ...rows.map((r) => r.map(csvCell).join(','))
     ].join('\r\n');
-    const dateStamp = toLocalDateTimeInputValue().slice(0, 10);
-    downloadFile(`${state.className}_台南市輔導紀錄_${dateStamp}.csv`, csv, 'text/csv;charset=utf-8');
+    const stamp = fileTimeStamp();
+    downloadFile(`${state.className}_台南市輔導紀錄_${stamp}.csv`, csv, 'text/csv;charset=utf-8');
+
+    for (const st of exportedStudents) st.counselingExported = true;
+    saveState();
+    renderBcardSubtab();
     showToast(`已匯出 ${rows.length} 位學生的台南市輔導 CSV`);
   }
 
@@ -1562,16 +1604,21 @@
     });
 
     // B-Card controls
+    document.getElementById('bcardOnlyIncomplete').addEventListener('change', renderBcardSubtab);
     document.getElementById('bcardFormat').addEventListener('change', (e) => {
       state.ai.bcardFormat = e.target.value;
       saveState();
     });
-    document.getElementById('bcardDefaultTarget').addEventListener('change', (e) => {
+    document.getElementById('bcardDefaultTarget').addEventListener('input', (e) => {
       state.ai.bcardDefaultTarget = e.target.value;
       saveState();
     });
     document.getElementById('bcardAnonymize').addEventListener('change', (e) => {
       state.ai.bcardAnonymize = e.target.checked;
+      saveState();
+    });
+    document.getElementById('bcardOnlyUnexported').addEventListener('change', (e) => {
+      state.ai.bcardOnlyUnexported = e.target.checked;
       saveState();
     });
     document.getElementById('btnBatchBcard').addEventListener('click', runBatchBcard);
@@ -1588,9 +1635,16 @@
         const st = getStudent(seat);
         if (st) {
           st.counselingSummary = e.target.value;
+          st.counselingExported = false;
           saveState();
           const counter = document.querySelector(`[data-bcard-count="${seat}"]`);
           if (counter) counter.textContent = `${st.counselingSummary.length} 字`;
+        }
+      } else if (e.target.matches('[data-bcard-target]')) {
+        const st = getStudent(Number(e.target.dataset.bcardTarget));
+        if (st) {
+          st.counselingTarget = e.target.value;
+          saveState();
         }
       }
     });
@@ -1599,12 +1653,6 @@
         const st = getStudent(Number(e.target.dataset.bcardDate));
         if (st) {
           st.counselingDate = e.target.value;
-          saveState();
-        }
-      } else if (e.target.matches('[data-bcard-target]')) {
-        const st = getStudent(Number(e.target.dataset.bcardTarget));
-        if (st) {
-          st.counselingTarget = e.target.value;
           saveState();
         }
       }

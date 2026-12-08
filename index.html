@@ -93,6 +93,17 @@
 
       <!-- 子分頁 A：輔導 B 卡彙整 -->
       <div id="subtab-bcard" class="subtab-panel">
+        <div class="bcard-status-card">
+          <div class="bcard-status-header">
+            <span id="bcardCompletionText">完成度：0 / 30 位</span>
+            <label class="inline-switch">
+              <input type="checkbox" id="bcardOnlyIncomplete">
+              <span>只看未完成</span>
+            </label>
+          </div>
+          <progress id="bcardCompletionBar" value="0" max="30"></progress>
+        </div>
+
         <div class="toolbar-card">
           <div class="comment-controls-grid">
             <label class="field-inline">
@@ -104,16 +115,16 @@
             </label>
             <label class="field-inline">
               <span>預設晤談對象</span>
-              <select id="bcardDefaultTarget">
-                <option value="學生" selected>學生</option>
-                <option value="家長">家長</option>
-                <option value="全班學生">全班學生</option>
-              </select>
+              <input type="text" id="bcardDefaultTarget" list="interviewTargetOptions" value="學生" placeholder="例如：學生、該生/其母">
             </label>
           </div>
           <label class="checkbox-row">
             <input type="checkbox" id="bcardAnonymize" checked>
-            <span>去識別化送出（送給 AI 時自動用「該生」取代真實姓名，回傳後可依需要保留或替換）</span>
+            <span>去識別化送出（送給 AI 時自動以「該生／學生」取代真實姓名）</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="bcardOnlyUnexported" checked>
+            <span>僅匯出「尚未匯出」的學生（配合台南市系統「只新增不修改」避免重複匯入）</span>
           </label>
           <div class="action-wrap">
             <button type="button" id="btnBatchBcard" class="btn btn-primary btn-sm">✨ 批次彙整有紀錄學生</button>
@@ -182,7 +193,9 @@
     <section id="tab-settings" class="tab-panel" aria-label="設定" hidden>
       <div class="settings-card">
         <h2>班級與校務匯出資訊</h2>
-        <p class="helper-text">以下欄位將用於匯出台南市校務系統輔導紀錄 Excel 格式。</p>
+        <p class="helper-text">
+          以下欄位將用於匯出台南市校務系統輔導紀錄 Excel 格式。<strong>台南市系統支援以「班級代碼＋座號」匯入，因此學生名單中的學號可留空免填。</strong>
+        </p>
         <div class="form-grid">
           <label class="field">
             <span>班級名稱（顯示用）</span>
@@ -356,13 +369,8 @@
 
         <div class="form-grid">
           <label class="field">
-            <span>晤談對象</span>
-            <select id="logInterviewTarget">
-              <option value="學生" selected>學生</option>
-              <option value="家長">家長</option>
-              <option value="導師">導師</option>
-              <option value="其他">其他</option>
-            </select>
+            <span>晤談對象（可選或自訂）</span>
+            <input type="text" id="logInterviewTarget" list="interviewTargetOptions" value="學生" placeholder="例如：學生、家長、該生/其母">
           </label>
           <label class="field">
             <span>發生時間</span>
@@ -415,7 +423,7 @@
           <button type="button" id="btnGenerateSeats" class="btn btn-secondary btn-sm">產生座號</button>
         </div>
         <p class="helper-text">
-          每行一位學生，格式支援「座號 姓名 學號」或「座號 姓名」（學號用於匯出台南市輔導紀錄 Excel，可留空）。修改名單會保留既有成績與評語。
+          每行一位學生，格式「座號 姓名」即可（<strong>學號可留空</strong>，台南市系統可直接以「班級代碼＋座號」匯入；若為轉學生需補登前校資料才需於後方加上學號）。
         </p>
         <textarea id="rosterTextarea" rows="10" placeholder="1 王小明 1130001&#10;2 陳小美 1130002&#10;3 林大華 1130003"></textarea>
       </div>
@@ -425,6 +433,19 @@
       </div>
     </form>
   </dialog>
+
+  <!-- 晤談對象建議清單 -->
+  <datalist id="interviewTargetOptions">
+    <option value="學生"></option>
+    <option value="該生"></option>
+    <option value="家長"></option>
+    <option value="媽媽"></option>
+    <option value="爸爸"></option>
+    <option value="該生/其母"></option>
+    <option value="該生/其父"></option>
+    <option value="全班學生"></option>
+    <option value="導師"></option>
+  </datalist>
 
   <!-- Toast 提示 -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
