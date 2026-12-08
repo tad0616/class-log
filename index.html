@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#2f6fed">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="輔導快記">
+  <title>班級輔導快記</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-title-group">
+      <h1 id="headerClassName">三年甲班</h1>
+      <span id="headerSemester" class="badge-subtle">115學年度 第1學期</span>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="btnPrivacyToggle" class="icon-btn" title="隱藏／顯示學生姓名" aria-pressed="false">
+        <span aria-hidden="true">👁️</span>
+        <span class="btn-label">隱私</span>
+      </button>
+      <button type="button" id="btnMultiSelect" class="icon-btn" title="多選座號批次記錄" aria-pressed="false">
+        <span aria-hidden="true">☑️</span>
+        <span class="btn-label">多選</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- 分頁 1：座號快記 -->
+    <section id="tab-quick" class="tab-panel active" aria-label="座號快記">
+      <div class="quick-summary-bar">
+        <div class="summary-pill">
+          <span>今日紀錄</span>
+          <strong id="todayCount">0</strong>
+        </div>
+        <div class="summary-pill positive">
+          <span>正向</span>
+          <strong id="todayPositiveCount">0</strong>
+        </div>
+        <div class="summary-pill warning">
+          <span>待改進</span>
+          <strong id="todayNegativeCount">0</strong>
+        </div>
+      </div>
+
+      <div id="multiSelectBar" class="multi-select-bar" hidden>
+        <span id="multiSelectInfo">已選擇 0 位學生</span>
+        <div class="multi-select-actions">
+          <button type="button" id="btnClearSelection" class="btn btn-ghost btn-sm">清除</button>
+          <button type="button" id="btnOpenMultiLog" class="btn btn-primary btn-sm" disabled>開始記錄</button>
+        </div>
+      </div>
+
+      <div id="seatGrid" class="seat-grid" role="list" aria-label="班級座號列表"></div>
+    </section>
+
+    <!-- 分頁 2：輔導紀錄 -->
+    <section id="tab-logs" class="tab-panel" aria-label="輔導紀錄" hidden>
+      <div class="toolbar-card">
+        <div class="filter-row">
+          <select id="logStudentFilter" aria-label="依座號篩選">
+            <option value="all">全部座號</option>
+          </select>
+          <select id="logTypeFilter" aria-label="依類型篩選">
+            <option value="all">全部類型</option>
+            <option value="positive">正向表現</option>
+            <option value="negative">待改進／輔導</option>
+          </select>
+        </div>
+        <div class="filter-row">
+          <input type="search" id="logSearchInput" placeholder="搜尋標籤或備註關鍵字..." aria-label="搜尋紀錄">
+          <button type="button" id="btnExportLogsCsv" class="btn btn-secondary btn-sm">匯出 CSV</button>
+        </div>
+      </div>
+
+      <div id="logStatsLine" class="muted-line"></div>
+      <div id="logsList" class="logs-list"></div>
+    </section>
+
+    <!-- 分頁 3：成績與 AI 評語 -->
+    <section id="tab-comments" class="tab-panel" aria-label="成績與期末評語" hidden>
+      <div class="toolbar-card">
+        <div class="comment-controls-grid">
+          <label class="field-inline">
+            <span>字數上限</span>
+            <select id="aiMaxChars">
+              <option value="60">約 60 字</option>
+              <option value="80" selected>約 80 字</option>
+              <option value="100">約 100 字</option>
+              <option value="120">約 120 字</option>
+            </select>
+          </label>
+          <label class="field-inline">
+            <span>評語語氣</span>
+            <select id="aiTone">
+              <option value="sandwich" selected>溫和鼓勵（三明治法）</option>
+              <option value="objective">客觀具體（簡潔條理）</option>
+              <option value="warm">親切溫暖（導師口吻）</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="aiAnonymize" checked>
+          <span>去識別化保護（送給 AI 時自動以「該生」取代真實姓名）</span>
+        </label>
+
+        <div class="action-wrap">
+          <button type="button" id="btnOpenBatchGrades" class="btn btn-secondary btn-sm">批次貼上成績</button>
+          <button type="button" id="btnBatchGenerate" class="btn btn-primary btn-sm">✨ 批次生成未寫評語</button>
+          <button type="button" id="btnExportCommentsCsv" class="btn btn-secondary btn-sm">匯出評語 CSV</button>
+        </div>
+
+        <div id="batchProgressWrap" class="batch-progress" hidden>
+          <div class="batch-progress-header">
+            <span id="batchProgressText">準備生成中...</span>
+            <button type="button" id="btnCancelBatch" class="btn btn-danger btn-xs">停止</button>
+          </div>
+          <progress id="batchProgressBar" value="0" max="100"></progress>
+        </div>
+      </div>
+
+      <div id="commentsList" class="comments-list"></div>
+    </section>
+
+    <!-- 分頁 4：設定 -->
+    <section id="tab-settings" class="tab-panel" aria-label="設定" hidden>
+      <div class="settings-card">
+        <h2>班級資訊</h2>
+        <div class="form-grid">
+          <label class="field">
+            <span>班級名稱</span>
+            <input type="text" id="settingClassName" placeholder="例如：三年甲班">
+          </label>
+          <label class="field">
+            <span>學期</span>
+            <input type="text" id="settingSemester" placeholder="例如：115學年度 第1學期">
+          </label>
+        </div>
+        <button type="button" id="btnSaveClassInfo" class="btn btn-primary btn-sm">儲存班級資訊</button>
+      </div>
+
+      <div class="settings-card">
+        <h2>Gemini AI 設定</h2>
+        <p class="helper-text">
+          API Key 僅儲存在你這台裝置的瀏覽器本機空間，不會上傳到任何第三方伺服器。
+          可至 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 免費申請。
+        </p>
+        <div class="form-grid">
+          <label class="field">
+            <span>Gemini API Key</span>
+            <input type="password" id="settingApiKey" placeholder="貼上 AIza... 開頭的金鑰" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>使用模型</span>
+            <select id="settingModel">
+              <option value="gemini-3.8-flash">gemini-3.8-flash（最新穩定版，推薦）</option>
+              <option value="gemini-3.6-flash">gemini-3.6-flash（穩定版）</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（輕量快速）</option>
+            </select>
+          </label>
+        </div>
+        <div class="action-wrap">
+          <button type="button" id="btnSaveApiSettings" class="btn btn-primary btn-sm">儲存 AI 設定</button>
+          <button type="button" id="btnTestApi" class="btn btn-secondary btn-sm">測試連線</button>
+        </div>
+        <div id="apiTestStatus" class="status-msg" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="settings-card">
+        <h2>學生名單管理</h2>
+        <p class="helper-text">可設定人數快速建立座號，或直接貼上「座號 姓名」名單（每行一人）。</p>
+        <div class="action-wrap">
+          <button type="button" id="btnOpenRosterDialog" class="btn btn-secondary btn-sm">編輯／批次貼上名單</button>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <h2>常用行為標籤</h2>
+        <div class="tag-manager-section">
+          <h3>正向表現標籤</h3>
+          <div id="positiveTagsEditor" class="tag-editor-list"></div>
+          <div class="add-tag-row">
+            <input type="text" id="newPositiveTag" placeholder="新增正向標籤...">
+            <button type="button" id="btnAddPositiveTag" class="btn btn-secondary btn-sm">新增</button>
+          </div>
+        </div>
+        <div class="tag-manager-section">
+          <h3>待改進／輔導標籤</h3>
+          <div id="negativeTagsEditor" class="tag-editor-list"></div>
+          <div class="add-tag-row">
+            <input type="text" id="newNegativeTag" placeholder="新增待改進標籤...">
+            <button type="button" id="btnAddNegativeTag" class="btn btn-secondary btn-sm">新增</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <h2>本機資料備份與還原</h2>
+        <p class="helper-text">
+          所有資料皆存於本機瀏覽器。建議每月或換手機前匯出一次 JSON 備份檔保存。
+        </p>
+        <div class="action-wrap">
+          <button type="button" id="btnExportBackup" class="btn btn-secondary btn-sm">匯出備份 (JSON)</button>
+          <label class="btn btn-secondary btn-sm file-btn">
+            匯入還原 (JSON)
+            <input type="file" id="inputImportBackup" accept="application/json,.json" hidden>
+          </label>
+          <button type="button" id="btnResetAllData" class="btn btn-danger btn-sm">清空全部資料</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部導覽列 -->
+  <nav class="bottom-nav" aria-label="主導覽">
+    <button type="button" class="nav-item active" data-tab="quick" aria-current="page">
+      <span class="nav-icon" aria-hidden="true">⚡</span>
+      <span>快記</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="logs">
+      <span class="nav-icon" aria-hidden="true">📋</span>
+      <span>紀錄</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="comments">
+      <span class="nav-icon" aria-hidden="true">✨</span>
+      <span>評語</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="settings">
+      <span class="nav-icon" aria-hidden="true">⚙️</span>
+      <span>設定</span>
+    </button>
+  </nav>
+
+  <!-- Modal 1：快速記錄行為 -->
+  <dialog id="logDialog" class="app-dialog" closedby="any" aria-labelledby="logDialogTitle">
+    <form id="logForm" method="dialog" class="dialog-content">
+      <div class="dialog-header">
+        <h1 id="logDialogTitle">記錄行為</h1>
+        <button type="button" class="dialog-close-btn" data-close-dialog="logDialog" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="dialog-body">
+        <div id="logTargetBadges" class="target-badges"></div>
+
+        <div class="type-switch" role="radiogroup" aria-label="紀錄類型">
+          <label class="type-option positive">
+            <input type="radio" name="logType" value="positive" checked>
+            <span>👍 正向表現</span>
+          </label>
+          <label class="type-option negative">
+            <input type="radio" name="logType" value="negative">
+            <span>⚠️ 待改進／輔導</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <span>點選行為標籤（可複選）</span>
+          <div id="dialogTagChips" class="chip-grid"></div>
+        </div>
+
+        <div class="field">
+          <div class="label-with-action">
+            <label for="logNoteInput">補充說明（選填）</label>
+            <button type="button" id="btnVoiceInput" class="btn btn-ghost btn-xs" hidden>🎤 語音輸入</button>
+          </div>
+          <textarea id="logNoteInput" rows="3" placeholder="例如：主動幫同學收拾散落課本、已口頭嘉獎..."></textarea>
+        </div>
+
+        <label class="field">
+          <span>發生時間</span>
+          <input type="datetime-local" id="logDateTimeInput">
+        </label>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog="logDialog">取消</button>
+        <button type="submit" value="save" class="btn btn-primary" id="btnSaveLog">儲存紀錄</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 2：批次貼上成績 -->
+  <dialog id="gradesDialog" class="app-dialog" closedby="any" aria-labelledby="gradesDialogTitle">
+    <form id="gradesForm" method="dialog" class="dialog-content">
+      <div class="dialog-header">
+        <h1 id="gradesDialogTitle">批次貼上成績</h1>
+        <button type="button" class="dialog-close-btn" data-close-dialog="gradesDialog" aria-label="關閉">✕</button>
+      </div>
+      <div class="dialog-body">
+        <p class="helper-text">
+          可直接從 Excel 複製貼上，每行一筆，格式為「座號 成績」（空白、Tab 或逗號分隔皆可），例如：<br>
+          <code>1 92</code> 或 <code>2, 85（數理佳）</code> 或 <code>3 優</code>
+        </p>
+        <textarea id="batchGradesInput" rows="8" placeholder="1 92&#10;2 85&#10;3 78"></textarea>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog="gradesDialog">取消</button>
+        <button type="submit" value="save" class="btn btn-primary">套用成績</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal 3：學生名單編輯 -->
+  <dialog id="rosterDialog" class="app-dialog" closedby="any" aria-labelledby="rosterDialogTitle">
+    <form id="rosterForm" method="dialog" class="dialog-content">
+      <div class="dialog-header">
+        <h1 id="rosterDialogTitle">學生名單設定</h1>
+        <button type="button" class="dialog-close-btn" data-close-dialog="rosterDialog" aria-label="關閉">✕</button>
+      </div>
+      <div class="dialog-body">
+        <div class="quick-roster-row">
+          <label class="field-inline">
+            <span>快速建立人數</span>
+            <input type="number" id="quickSeatCount" min="1" max="60" value="30">
+          </label>
+          <button type="button" id="btnGenerateSeats" class="btn btn-secondary btn-sm">產生座號</button>
+        </div>
+        <p class="helper-text">
+          每行一位學生，格式「座號 姓名」（姓名可省略，僅留座號也可運作）。修改名單會保留既有座號的成績與評語。
+        </p>
+        <textarea id="rosterTextarea" rows="10" placeholder="1 王小明&#10;2 陳小美&#10;3 林大華"></textarea>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog="rosterDialog">取消</button>
+        <button type="submit" value="save" class="btn btn-primary">儲存名單</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Toast 提示 -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

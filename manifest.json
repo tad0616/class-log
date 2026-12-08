@@ -1,0 +1,18 @@
+{
+  "name": "班級輔導快記",
+  "short_name": "輔導快記",
+  "description": "手機點座號快速紀錄學生行為，期末整合輔導紀錄與成績一鍵 AI 產生評語（純本機離線優先）",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f7fb",
+  "theme_color": "#2f6fed",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
