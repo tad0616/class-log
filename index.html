@@ -99,10 +99,10 @@
       <div id="subtab-bcard" class="subtab-panel">
         <div class="bcard-status-card">
           <div class="bcard-status-header">
-            <span id="bcardCompletionText">完成度：0 / 30 位</span>
+            <span id="bcardCompletionText">全班達標進度：0 / 30 位</span>
             <label class="inline-switch">
               <input type="checkbox" id="bcardOnlyIncomplete">
-              <span>只看未完成</span>
+              <span>只看尚無 B 卡</span>
             </label>
           </div>
           <progress id="bcardCompletionBar" value="0" max="30"></progress>
@@ -111,27 +111,20 @@
         <div class="toolbar-card">
           <div class="comment-controls-grid">
             <label class="field-inline">
-              <span>撰寫格式</span>
-              <select id="bcardFormat">
-                <option value="narrative" selected>完整敘述（輔導 B 卡標準，一心無二）</option>
-                <option value="fourparts">台南市四要點（一～四條列）</option>
-              </select>
-            </label>
-            <label class="field-inline">
               <span>預設晤談對象</span>
               <input type="text" id="bcardDefaultTarget" list="interviewTargetOptions" value="學生" placeholder="例如：學生、該生/其母">
             </label>
+            <label class="checkbox-row" style="margin:0;">
+              <input type="checkbox" id="bcardAnonymize" checked>
+              <span>去識別化送出（以「該生／學生」取代姓名）</span>
+            </label>
           </div>
           <label class="checkbox-row">
-            <input type="checkbox" id="bcardAnonymize" checked>
-            <span>去識別化送出（送給 AI 時自動以「該生／學生」取代真實姓名）</span>
-          </label>
-          <label class="checkbox-row">
             <input type="checkbox" id="bcardOnlyUnexported" checked>
-            <span>僅匯出「尚未匯出」的學生（配合台南市系統「只新增不修改」避免重複匯入）</span>
+            <span>僅匯出「尚未匯出」的 B 卡紀錄（避免台南市系統重複匯入）</span>
           </label>
           <div class="action-wrap">
-            <button type="button" id="btnBatchBcard" class="btn btn-primary btn-sm">✨ 批次彙整有紀錄學生</button>
+            <button type="button" id="btnBatchBcard" class="btn btn-primary btn-sm">✨ 批次為尚無 B 卡學生產生 1 筆</button>
             <button type="button" id="btnExportBcardExcel" class="btn btn-secondary btn-sm">📥 匯出台南市 Excel (.xlsx)</button>
             <button type="button" id="btnExportBcardCsv" class="btn btn-secondary btn-sm">CSV</button>
           </div>
@@ -370,9 +363,14 @@
         </div>
 
         <div class="field">
-          <label for="logActionInput">老師輔導方式／後續處理（選填）</label>
+          <label for="logActionInput">老師輔導方式／後續處理（選填，有填寫時可轉入輔導 B 卡）</label>
           <textarea id="logActionInput" rows="2" placeholder="例如：個別晤談釐清原因、引導同理他人感受、約定一週後追蹤..."></textarea>
         </div>
+
+        <label class="checkbox-row bcard-auto-check" id="logAlsoBcardWrap">
+          <input type="checkbox" id="logAlsoBcard">
+          <span>📝 儲存後同時用 AI 整理成一段完整紀錄加入「輔導 B 卡」</span>
+        </label>
 
         <div class="field">
           <span>點選行為標籤（可複選，選填）</span>
@@ -464,27 +462,27 @@
         </details>
 
         <details class="guide-section">
-          <summary>⚡ 2. 平時課間 5 秒快記技巧</summary>
+          <summary>⚡ 2. 平時課間 5 秒快記技巧（日常備忘 vs 輔導 B 卡）</summary>
           <ul>
-            <li><strong>單生快記</strong>：點座號 → 直接按大顆「🎤 語音輸入」說出事件原貌（支援連續收音，講完再按停止）。</li>
-            <li><strong>💡 AI 建議輔導方式</strong>：講完事件後按一下，AI 會參考台南市官方 11 種輔導方式，立即提供具體做法與談話重點，並可一鍵帶入「老師輔導方式」欄。</li>
-            <li><strong>☑️ 多選批次記錄</strong>：若多位學生同時發生同一事件（如共同幫忙或未交作業），點右上角「多選」勾選座號即可一次記錄。</li>
-            <li><strong>👁️ 隱私模式</strong>：在教室或走廊記錄時可點右上角「隱私」，畫面會自動隱藏姓名只顯示座號，避免學生看到同學名字。</li>
+            <li><strong>單純日常備忘（給期末評語參考）</strong>：點座號 → 語音講出「補充說明／事件原貌」→ 儲存。不填輔導處理就不會自動塞進輔導 B 卡，但期末寫評語時 AI 會參考到！</li>
+            <li><strong>有輔導介入時（同時進輔導 B 卡）</strong>：講完事件後可點「💡 AI 建議輔導方式」參考做法，填入「老師輔導方式／後續處理」後，勾選「📝 儲存後同時加入輔導 B 卡」（或事後在「📋 紀錄」頁點「✨ 轉成輔導 B 卡」），即可自動整理成一段完整的輔導 B 卡紀錄。</li>
+            <li><strong>☑️ 多選批次記錄</strong>：多位學生同時發生同一事件時，點右上角「多選」勾選座號一次記錄。</li>
+            <li><strong>👁️ 隱私模式</strong>：在教室記錄時可點右上角「隱私」，只顯示座號隱藏姓名。</li>
           </ul>
         </details>
 
         <details class="guide-section">
-          <summary>📝 3. 期末彙整「輔導 B 卡」與匯入台南市系統</summary>
+          <summary>📝 3. 輔導 B 卡管理（每生可 1 筆或多筆）與匯入台南市系統</summary>
           <ul>
-            <li><strong>為什麼要彙整？</strong>平時記的是零碎日常觀察；期末到「✨ 彙整 → 📝 輔導 B 卡彙整」，AI 會把該生多筆日常紀錄整合為一段專業、完整的輔導紀錄。</li>
+            <li><strong>每生至少 1 筆、也可多筆</strong>：在「✨ 彙整 → 📝 輔導 B 卡彙整」中，同一位學生這學期可以累積多筆不同日期的輔導紀錄；每筆都是一段完整、中性客觀的敘述（不硬拆四要點）。</li>
             <li><strong>什麼是「一心無二」原則？</strong>因家長依法可調閱輔導紀錄，撰寫時必須：
               <ul>
                 <li><strong>一心所寫</strong>：用中性客觀事實描述，交代清楚觀察或反映來源。</li>
                 <li><strong>無二必避</strong>：避免寫成流水帳／成績單評語，並避開主觀情緒字眼（如「習慣很差、懶散、隨便」）。</li>
               </ul>
             </li>
-            <li><strong>查漏補缺</strong>：頂部進度條會顯示全班完成度，勾選「只看未完成」即可快速補齊漏掉的座號。</li>
-            <li><strong>匯入台南市校務系統</strong>：按「📥 匯出台南市 Excel (.xlsx)」後，直接到台南市輔導系統「匯入輔導紀錄」上傳即可。系統會自動標記 <code>✓ 已匯出</code> 並預設僅匯出新增／修改的學生，避免重複匯入。</li>
+            <li><strong>期末保底查漏</strong>：頂部進度條會顯示全班已有至少 1 筆 B 卡的人數，勾選「只看尚無 B 卡」或點「✨ 批次為尚無 B 卡學生產生 1 筆」，即可快速補齊全班。</li>
+            <li><strong>匯入台南市校務系統</strong>：按「📥 匯出台南市 Excel (.xlsx)」後，直接到台南市輔導系統「匯入輔導紀錄」上傳即可。系統會自動標記每筆 <code>✓ 已匯出</code> 並預設只匯出尚未匯出的新紀錄，避免重複匯入。</li>
           </ul>
         </details>
 
