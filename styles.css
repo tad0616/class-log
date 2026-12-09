@@ -13,6 +13,20 @@
   --border-subtle: light-dark(#dfe5f0, #2c384f);
   --border-strong: light-dark(#c5d0e3, #3f4f6d);
 
+  --input-bg: light-dark(#ffffff, #0d131f);
+  --input-border: light-dark(#cbd5e1, #3b4b68);
+  --input-shadow: light-dark(inset 0 1px 2px rgba(15, 23, 42, 0.06), inset 0 1px 2px rgba(0, 0, 0, 0.4));
+
+  --btn-sec-bg: light-dark(#e8f0fe, #1e3150);
+  --btn-sec-hover: light-dark(#d8e6fd, #28416a);
+  --btn-sec-border: light-dark(#9ab8f5, #3d5d94);
+  --btn-sec-text: light-dark(#1d4ed8, #bfdbfe);
+
+  --voice-bg: light-dark(#e6f7f1, #12382c);
+  --voice-hover: light-dark(#d1f2e6, #184a3a);
+  --voice-border: light-dark(#10b981, #34d399);
+  --voice-text: light-dark(#047857, #a7f3d0);
+
   --brand: light-dark(#2563eb, #60a5fa);
   --brand-hover: light-dark(#1d4ed8, #93c5fd);
   --brand-soft: light-dark(#dbeafe, #1e3a5f);
@@ -348,17 +362,24 @@ input[type="text"],
 input[type="password"],
 input[type="search"],
 input[type="number"],
+input[type="date"],
 input[type="datetime-local"],
 select,
 textarea {
   width: 100%;
   padding: 9px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface-alt);
+  border: 1.5px solid var(--input-border);
+  background: var(--input-bg);
   color: var(--text-primary);
+  box-shadow: var(--input-shadow);
   font: inherit;
   font-size: 0.95rem;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
 }
 
 textarea {
@@ -457,6 +478,7 @@ button:focus-visible {
 .btn-primary {
   background: var(--brand);
   color: var(--brand-text);
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -464,17 +486,19 @@ button:focus-visible {
 }
 
 .btn-secondary {
-  background: var(--bg-surface-alt);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
+  background: var(--btn-sec-bg);
+  border-color: var(--btn-sec-border);
+  color: var(--btn-sec-text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: var(--btn-sec-hover);
 }
 
 .btn-ghost {
   background: transparent;
+  border-color: var(--border-subtle);
   color: var(--text-secondary);
 }
 
@@ -486,7 +510,7 @@ button:focus-visible {
 .btn-danger {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: transparent;
+  border-color: light-dark(#fca5a5, #7f1d1d);
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -509,6 +533,14 @@ button:focus-visible {
   padding: 12px 16px;
   font-size: 1rem;
   border-radius: var(--radius-sm);
+  background: var(--voice-bg);
+  border: 1.5px solid var(--voice-border);
+  color: var(--voice-text);
+  box-shadow: 0 2px 4px rgba(16, 185, 129, 0.14);
+}
+
+.btn-voice:hover:not(:disabled) {
+  background: var(--voice-hover);
 }
 
 .btn-voice[hidden] {
