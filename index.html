@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=12">
+  <link rel="stylesheet" href="./styles.css?v=13">
 </head>
 <body>
   <header class="app-header">
@@ -238,16 +238,17 @@
         <div class="form-grid">
           <label class="field">
             <span>Gemini API Key</span>
-            <input type="password" id="settingApiKey" placeholder="貼上 AIza... 開頭的金鑰" autocomplete="off">
+            <input type="password" id="settingApiKey" placeholder="貼上 AQ. 或 AIza... 開頭的金鑰" autocomplete="off">
           </label>
           <label class="field">
             <span>使用模型</span>
             <select id="settingModel">
-              <option value="gemini-4-hydrogen">gemini-4-hydrogen（Gemini 4 Hydrogen，推薦）</option>
-              <option value="gemini-4-neon">gemini-4-neon（Gemini 4 Neon）</option>
-              <option value="gemini-3.8-flash">gemini-3.8-flash（最新穩定 Flash）</option>
+              <option value="auto">自動選擇最穩模型（推薦，塞車自動切換備援）</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（免費層最穩、最快）</option>
               <option value="gemini-3.6-flash">gemini-3.6-flash（穩定版 Flash）</option>
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（輕量快速）</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash（最新穩定 Flash）</option>
+              <option value="gemini-4-hydrogen">gemini-4-hydrogen（免費層偶爾塞車，會自動備援）</option>
+              <option value="gemini-4-neon">gemini-4-neon（僅限付費層 API）</option>
             </select>
           </label>
         </div>
@@ -289,7 +290,7 @@
       <div class="settings-card">
         <h2>本機資料備份與系統更新</h2>
         <p class="helper-text">
-          目前版本：<strong>v12</strong>。所有資料皆存於本機瀏覽器，建議定期匯出 JSON 備份檔保存。「檢查更新」僅會重載程式畫面，<strong>不會刪除你的任何紀錄</strong>。
+          目前版本：<strong>v13</strong>。所有資料皆存於本機瀏覽器，建議定期匯出 JSON 備份檔保存。「檢查更新」僅會重載程式畫面，<strong>不會刪除你的任何紀錄</strong>。
         </p>
         <div class="action-wrap">
           <button type="button" id="btnForceUpdateApp" class="btn btn-secondary btn-sm">🔄 檢查並更新版本</button>
@@ -526,6 +527,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="./app.js?v=12" defer></script>
+  <script src="./app.js?v=13" defer></script>
 </body>
 </html>

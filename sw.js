@@ -1,9 +1,9 @@
-const CACHE_NAME = 'class-log-pwa-v12';
+const CACHE_NAME = 'class-log-pwa-v13';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=12',
-  './app.js?v=12',
+  './styles.css?v=13',
+  './app.js?v=13',
   './manifest.json',
   './icon.svg'
 ];
@@ -27,11 +27,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  // 外部 API（如 Gemini API）與外部 CDN 一律走網路
   if (url.origin !== self.location.origin) {
     return;
   }
-  // Network-First：有網路時一律優先抓最新版，離線時才使用本機快取
   event.respondWith(
     fetch(event.request, { cache: 'no-cache' })
       .then((response) => {

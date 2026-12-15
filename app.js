@@ -66,7 +66,7 @@
       bcards: [],
       ai: {
         apiKey: '',
-        model: 'gemini-4-hydrogen',
+        model: 'auto',
         maxChars: 160,
         tone: 'sandwich',
         anonymize: true,
@@ -1289,14 +1289,17 @@
     return text.replace(/^[〇○]{2}(是個|是一個|為人)?/u, '').replace(/[〇○]{2}/gu, '你');
   }
 
-  async function callGeminiApi(systemPrompt, userPrompt, signal) {
-    const apiKey = (state.ai.apiKey || '').trim();
-    if (!apiKey) {
-      throw new Error('請先到「設定」頁面填入 Gemini API Key');
-    }
-    const model = (state.ai.model || 'gemini-4-hydrogen').trim();
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const FALLBACK_MODEL_CHAIN = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.6-flash',
+    'gemini-3.8-flash',
+    'gemini-4-hydrogen'
+  ];
 
+  let lastUsedModel = '';
+
+  async function requestSingleModel(model, apiKey, systemPrompt, userPrompt, signal) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
@@ -1320,7 +1323,9 @@
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const msg = data?.error?.message || `HTTP ${res.status}`;
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
     }
 
     const text = (data.candidates?.[0]?.content?.parts || [])
@@ -1329,9 +1334,50 @@
       .trim();
 
     if (!text) {
-      throw new Error('AI 未回傳文字內容，請稍後再試');
+      const err = new Error('AI 未回傳文字內容，請稍後再試');
+      err.status = 500;
+      throw err;
     }
     return text;
+  }
+
+  async function callGeminiApi(systemPrompt, userPrompt, signal) {
+    const apiKey = (state.ai.apiKey || '').trim();
+    if (!apiKey) {
+      throw new Error('請先到「設定」頁面填入 Gemini API Key');
+    }
+
+    const selected = (state.ai.model || 'auto').trim();
+    // 建立呼叫順序：優先嘗試使用者選的模型，塞車或無權限時自動切換到免費層最穩的備援模型
+    const chain = selected === 'auto'
+      ? [...FALLBACK_MODEL_CHAIN]
+      : [selected, ...FALLBACK_MODEL_CHAIN.filter((m) => m !== selected)];
+
+    let lastErr = null;
+    for (const model of chain) {
+      if (signal?.aborted) {
+        const abortErr = new Error('已取消');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      }
+      try {
+        const text = await requestSingleModel(model, apiKey, systemPrompt, userPrompt, signal);
+        lastUsedModel = model;
+        return text;
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+        lastErr = err;
+        const msgLower = String(err.message || '').toLowerCase();
+        // API Key 本身無效時不需要換模型重試，直接回報
+        if (err.status === 401 || msgLower.includes('api key not valid') || msgLower.includes('invalid api key')) {
+          throw err;
+        }
+        // 503 塞車 / 429 速率限制 / 403 付費限定 / 404 模型不可用 → 短暫等待後自動切換下一個備援模型
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    }
+
+    throw lastErr || new Error('所有備援模型目前皆暫時無法連線，請稍後再試');
   }
 
   async function generateSingleComment(seat, btnEl) {
@@ -1447,7 +1493,7 @@
     document.getElementById('settingGradeLevel').value = state.gradeLevel || '';
     document.getElementById('settingClassCode').value = state.classCode || '';
     document.getElementById('settingApiKey').value = state.ai.apiKey || '';
-    document.getElementById('settingModel').value = state.ai.model || 'gemini-4-hydrogen';
+    document.getElementById('settingModel').value = state.ai.model || 'auto';
     renderTagEditors();
   }
 
@@ -2059,7 +2105,11 @@
       try {
         const reply = await callGeminiApi('你是連線測試助理。', '請簡短回覆「連線成功」。');
         statusEl.className = 'status-msg ok';
-        statusEl.textContent = `✅ 測試成功（${state.ai.model}）：${reply.slice(0, 40)}`;
+        const usedLabel = lastUsedModel || state.ai.model;
+        const fallbackNote = state.ai.model !== 'auto' && usedLabel !== state.ai.model
+          ? `（原選 ${state.ai.model} 暫時塞車，已自動備援為 ${usedLabel}）`
+          : `（使用模型：${usedLabel}）`;
+        statusEl.textContent = `✅ 測試成功${fallbackNote}：${reply.slice(0, 40)}`;
       } catch (err) {
         statusEl.className = 'status-msg err';
         statusEl.textContent = `❌ 測試失敗：${err.message}`;
