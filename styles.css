@@ -865,9 +865,16 @@ button:focus-visible {
 }
 
 .draft-textarea {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   min-height: 60px;
   font-size: 0.9rem;
+}
+
+.btn-voice-sm {
+  min-height: 42px;
+  padding: 8px 14px;
+  font-size: 0.92rem;
+  margin-bottom: 10px;
 }
 
 .action-wrap {

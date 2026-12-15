@@ -292,6 +292,7 @@
   }
 
   function switchTab(tabName) {
+    stopAnyActiveVoice();
     activeTab = tabName;
     document.querySelectorAll('.tab-panel').forEach((panel) => {
       const match = panel.id === `tab-${tabName}`;
@@ -560,23 +561,32 @@
   }
 
   // =========================================================
-  // Optional Web Speech API Voice Input
+  // Reusable Continuous Web Speech API Voice Input
   // =========================================================
-  function setupVoiceInput() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const btn = document.getElementById('btnVoiceInput');
-    const dialog = document.getElementById('logDialog');
-    if (!SpeechRecognition) return;
+  const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let activeVoiceStopper = null;
 
-    btn.hidden = false;
+  function startContinuousVoice({ btn, textarea, onUpdate, idleLabel = '🎤 按一下開始語音輸入', activeLabel = '⏹️ 持續聆聽中…（講完點此停止）' }) {
+    if (!SpeechRecognitionCtor) return;
+
+    // 若同一個按鈕正在錄音，點擊即停止
+    if (btn.classList.contains('listening') && activeVoiceStopper) {
+      activeVoiceStopper();
+      return;
+    }
+    // 若別的欄位正在錄音，先停止前一個
+    if (activeVoiceStopper) {
+      activeVoiceStopper();
+    }
+
     let recognition = null;
-    let userWantsListening = false;
+    let userWantsListening = true;
     let restartTimer = null;
-    let committedText = '';
+    let committedText = textarea.value;
 
     const setUiListening = (active) => {
       btn.classList.toggle('listening', active);
-      btn.textContent = active ? '⏹️ 持續聆聽中…（講完點此停止）' : '🎤 按一下開始語音輸入';
+      btn.textContent = active ? activeLabel : idleLabel;
     };
 
     const stopVoice = () => {
@@ -589,21 +599,29 @@
           recognition.stop();
         } catch {}
       }
+      if (activeVoiceStopper === stopVoice) {
+        activeVoiceStopper = null;
+      }
     };
 
-    const startSession = () => {
-      if (!userWantsListening) return;
-      const noteInput = document.getElementById('logNoteInput');
-      committedText = noteInput.value;
+    activeVoiceStopper = stopVoice;
+    setUiListening(true);
 
-      recognition = new SpeechRecognition();
+    const startSession = () => {
+      if (!userWantsListening || !document.body.contains(textarea)) {
+        stopVoice();
+        return;
+      }
+      committedText = textarea.value;
+
+      recognition = new SpeechRecognitionCtor();
       recognition.lang = 'zh-TW';
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
       recognition.onstart = () => {
-        setUiListening(true);
+        if (userWantsListening) setUiListening(true);
       };
 
       recognition.onresult = (event) => {
@@ -622,13 +640,13 @@
           committedText = `${committedText}${sep}${finalChunk.trim()}`;
         }
         const liveSep = committedText && interimChunk && !/[\s，。！？、\n]$/.test(committedText) ? '，' : '';
-        noteInput.value = interimChunk ? `${committedText}${liveSep}${interimChunk}` : committedText;
-        noteInput.scrollTop = noteInput.scrollHeight;
+        textarea.value = interimChunk ? `${committedText}${liveSep}${interimChunk}` : committedText;
+        textarea.scrollTop = textarea.scrollHeight;
+        if (onUpdate) onUpdate(textarea.value);
       };
 
       recognition.onerror = (event) => {
         const err = event?.error || '';
-        // 靜音逾時或略過錯誤不要中斷，交由 onend 自動續錄
         if (err === 'no-speech' || err === 'aborted') return;
         if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
           stopVoice();
@@ -639,20 +657,17 @@
       };
 
       recognition.onend = () => {
-        // 將目前畫面文字鎖定，避免重啟時遺失
-        const noteInputEl = document.getElementById('logNoteInput');
-        if (noteInputEl) committedText = noteInputEl.value;
-
-        // Android Chrome 停頓幾秒會自動結束，只要使用者沒按停止就自動續錄
-        if (userWantsListening && dialog.open) {
+        if (document.body.contains(textarea)) {
+          committedText = textarea.value;
+          if (onUpdate) onUpdate(textarea.value);
+        }
+        if (userWantsListening && document.body.contains(textarea)) {
           clearTimeout(restartTimer);
           restartTimer = setTimeout(() => {
-            if (userWantsListening && dialog.open) {
-              startSession();
-            }
+            if (userWantsListening) startSession();
           }, 250);
         } else {
-          setUiListening(false);
+          stopVoice();
         }
       };
 
@@ -664,18 +679,29 @@
       }
     };
 
+    startSession();
+  }
+
+  function stopAnyActiveVoice() {
+    if (activeVoiceStopper) activeVoiceStopper();
+  }
+
+  function setupVoiceInput() {
+    const btn = document.getElementById('btnVoiceInput');
+    const dialog = document.getElementById('logDialog');
+    if (!SpeechRecognitionCtor) return;
+
+    btn.hidden = false;
     btn.addEventListener('click', () => {
-      if (userWantsListening) {
-        stopVoice();
-      } else {
-        userWantsListening = true;
-        setUiListening(true);
-        startSession();
-      }
+      startContinuousVoice({
+        btn,
+        textarea: document.getElementById('logNoteInput'),
+        idleLabel: '🎤 按一下開始語音輸入',
+        activeLabel: '⏹️ 持續聆聽中…（講完點此停止）'
+      });
     });
 
-    // 關閉彈窗時自動停止收音
-    dialog.addEventListener('close', stopVoice);
+    dialog.addEventListener('close', stopAnyActiveVoice);
   }
 
   // =========================================================
@@ -755,6 +781,7 @@
   // Tab 3: Consolidation (B-Card) & End-of-Term Comments
   // =========================================================
   function switchSubtab(subtab) {
+    stopAnyActiveVoice();
     activeSubtab = subtab;
     document.querySelectorAll('.subtab-btn').forEach((btn) => {
       const match = btn.dataset.subtab === subtab;
@@ -1164,8 +1191,9 @@
             class="draft-textarea"
             rows="2"
             data-draft-seat="${st.seat}"
-            placeholder="輸入幾個關鍵字或初稿，例如：個性沉穩、字跡工整、樂於助人，上課偶爾分心、數學需多練習..."
+            placeholder="輸入或用語音說出幾個關鍵字／初稿，例如：個性沉穩、字跡工整、樂於助人，上課偶爾分心..."
           >${escapeHtml(st.draftComment || '')}</textarea>
+          ${SpeechRecognitionCtor ? `<button type="button" class="btn btn-secondary btn-voice btn-voice-sm" data-voice-draft="${st.seat}">🎤 語音輸入初始評語</button>` : ''}
           <label class="report-field-label" for="final-${st.seat}">✨ AI 三明治優化評語（含名言佳句，可自行微調）</label>
           <textarea
             id="final-${st.seat}"
@@ -1233,11 +1261,11 @@
 
     const toneInstructions = {
       sandwich:
-        '採用「三明治法＋名言佳句」（一般學期版）：1. 開頭親切肯定個性優點、日常亮點或才藝；2. 中段以「若能在……」「希望你能……」等委婉溫和語氣提出具體成長建議；3. 自然融入一句貼合該生特質的鼓勵名言佳句（古人名言、名人名言或勵志格言皆可，並避免全班重複俗套）；4. 結尾給予溫暖具體的期許與加油。',
+        '採用「三明治法＋白話名言佳句」（一般學期版）：1. 開頭親切肯定個性優點、日常亮點或才藝；2. 中段以「若能在……」「希望你能……」等委婉溫和語氣提出具體成長建議；3. 自然融入一句現代白話、國小生一看就懂的鼓勵名言或生活佳句（絕不使用艱澀文言文或古文）；4. 結尾給予溫暖具體的期許與加油。',
       graduation:
-        '採用「三明治法＋名言佳句」（畢業／升國中祝福版）：1. 開頭親切肯定個性優點、才藝與同儕互動；2. 中段溫和提出可更成熟的建議；3. 自然融入一句貼合該生特質的古人云或名人名言佳句；4. 結尾溫暖祝福升上國中後持續精進、穩健前行、前程似錦。',
+        '採用「三明治法＋白話名言佳句」（畢業／升國中祝福版）：1. 開頭親切肯定個性優點、才藝與同儕互動；2. 中段溫和提出可更成熟的建議；3. 自然融入一句現代白話、淺顯易懂的鼓勵名言佳句（不要用古人云或艱澀文言文）；4. 結尾溫暖祝福升上國中後持續精進、穩健前行、前程似錦。',
       concise:
-        '採用「精簡溫和三明治法＋簡短佳句」：語氣客氣中肯、家長容易接受，精簡扼要肯定優點、委婉建議改進方向，並融入一句簡短勵志佳句與祝福。'
+        '採用「精簡溫和三明治法＋簡短白話佳句」：語氣客氣中肯、家長與孩子都容易看懂，精簡扼要肯定優點、委婉建議改進方向，並融入一句簡短白話勵志佳句與祝福。'
     };
 
     const maxChars = Number(state.ai.maxChars) || 160;
@@ -1272,7 +1300,7 @@
       '',
       '注意事項：',
       `1. 請以「${placeholderName}」作為親切開頭（例如：「${placeholderName}是個……」「${placeholderName}個性……」），並適度以「你」與學生對話。`,
-      '2. 務必自然融入一句貼合該生特質的鼓勵名言佳句（用「」括起）。',
+      '2. 務必自然融入一句「現代白話文、國小孩子一看就懂」的鼓勵名言佳句（用「」括起），例如：「態度決定高度，努力成就未來」「只要肯努力，就一定會有進步」「不怕慢，只怕站」「勇敢跨出一步，就會看見不一樣的風景」「把每件小事做好，就是在變更好」「會說話是能力，懂得傾聽是智慧」「願意多嘗試，就會多一分進步」「面對陽光，陰影就在背後」等；請嚴格避免使用文言文或艱澀古文（如「學而不思則罔」「玉不琢不成器」「謙受益滿招損」「業精於勤荒於嬉」等）。',
       '3. 所有待改進項目請以委婉正向的「若能……」「期許你……」轉化，切勿直接指責。'
     ].filter(Boolean).join('\n');
 
@@ -2086,6 +2114,26 @@
     });
 
     commentsList.addEventListener('click', async (e) => {
+      const voiceBtn = e.target.closest('[data-voice-draft]');
+      if (voiceBtn) {
+        const seat = Number(voiceBtn.dataset.voiceDraft);
+        const ta = document.getElementById(`draft-${seat}`);
+        const st = getStudent(seat);
+        if (ta && st) {
+          startContinuousVoice({
+            btn: voiceBtn,
+            textarea: ta,
+            idleLabel: '🎤 語音輸入初始評語',
+            activeLabel: '⏹️ 持續聆聽中…（講完點此停止）',
+            onUpdate: (val) => {
+              st.draftComment = val;
+              saveState();
+            }
+          });
+        }
+        return;
+      }
+
       const genBtn = e.target.closest('[data-gen-comment]');
       if (genBtn) {
         await generateSingleComment(Number(genBtn.dataset.genComment), genBtn);
