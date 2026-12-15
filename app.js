@@ -1298,33 +1298,82 @@
 
   let lastUsedModel = '';
 
+  function translateGeminiError(rawMsg, status) {
+    const msg = String(rawMsg || '');
+    const lower = msg.toLowerCase();
+
+    if (lower.includes('prepayment') || lower.includes('prepay') || lower.includes('credits are depleted')) {
+      return '預付餘額為 0（尚未儲值 Prepay）。請至 Google AI Studio → Projects 儲值最低 $5 美金啟用付費層；啟用後會優先扣除每月贈送的 $10 額度。';
+    }
+    if (status === 401 || lower.includes('api key not valid') || lower.includes('invalid api key')) {
+      return 'API Key 無效或格式不完整，請回到 Google AI Studio 重新複製整串金鑰。';
+    }
+    if (lower.includes('high demand') || lower.includes('overloaded') || lower.includes('unavailable') || status === 503) {
+      return '該模型目前使用人數過多（Google 伺服器暫時塞車），請稍候幾秒再試，或改選「自動選擇最穩模型」。';
+    }
+    if (status === 429 || lower.includes('quota') || lower.includes('rate limit') || lower.includes('resource_exhausted')) {
+      return '已達目前方案的每分鐘或每日呼叫次數上限，請稍候 1 分鐘後再試。';
+    }
+    if (status === 403 || lower.includes('not available on the free tier') || lower.includes('permission')) {
+      return '目前金鑰的方案無權限使用此模型（可能僅限付費層），請改選「自動選擇最穩模型」或 Flash 系列。';
+    }
+    if (status === 404 || lower.includes('not found')) {
+      return '找不到此模型或已停用，請在設定頁改選其他模型。';
+    }
+    if (lower.includes('failed to fetch') || lower.includes('networkerror')) {
+      return '無法連線到 Google 伺服器，請檢查手機網路連線狀態。';
+    }
+    return msg || `連線失敗（HTTP ${status || '未知錯誤'}）`;
+  }
+
   async function requestSingleModel(model, apiKey, systemPrompt, userPrompt, signal) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemPrompt }]
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
         },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: userPrompt }]
-          }
-        ]
-      }),
-      signal
-    });
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemPrompt }]
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: userPrompt }]
+            }
+          ]
+        }),
+        signal
+      });
+    } catch (netErr) {
+      if (netErr.name === 'AbortError') throw netErr;
+      const err = new Error(translateGeminiError(netErr.message, 0));
+      err.status = 0;
+      err.fatal = true;
+      throw err;
+    }
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = data?.error?.message || `HTTP ${res.status}`;
-      const err = new Error(msg);
+      const rawMsg = data?.error?.message || `HTTP ${res.status}`;
+      const lower = rawMsg.toLowerCase();
+      const err = new Error(translateGeminiError(rawMsg, res.status));
       err.status = res.status;
+      // 金鑰無效或預付餘額為 0 時不需浪費時間切換模型重試
+      if (
+        res.status === 401 ||
+        lower.includes('api key not valid') ||
+        lower.includes('invalid api key') ||
+        lower.includes('prepayment') ||
+        lower.includes('prepay') ||
+        lower.includes('credits are depleted')
+      ) {
+        err.fatal = true;
+      }
       throw err;
     }
 
@@ -1365,13 +1414,8 @@
         lastUsedModel = model;
         return text;
       } catch (err) {
-        if (err.name === 'AbortError') throw err;
+        if (err.name === 'AbortError' || err.fatal) throw err;
         lastErr = err;
-        const msgLower = String(err.message || '').toLowerCase();
-        // API Key 本身無效時不需要換模型重試，直接回報
-        if (err.status === 401 || msgLower.includes('api key not valid') || msgLower.includes('invalid api key')) {
-          throw err;
-        }
         // 503 塞車 / 429 速率限制 / 403 付費限定 / 404 模型不可用 → 短暫等待後自動切換下一個備援模型
         await new Promise((r) => setTimeout(r, 450));
       }
