@@ -856,6 +856,20 @@ button:focus-visible {
   flex: 1;
 }
 
+.report-field-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin: 0 0 4px;
+}
+
+.draft-textarea {
+  margin-bottom: 10px;
+  min-height: 60px;
+  font-size: 0.9rem;
+}
+
 .action-wrap {
   display: flex;
   flex-wrap: wrap;

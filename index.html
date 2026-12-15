@@ -92,7 +92,7 @@
     <section id="tab-comments" class="tab-panel" aria-label="輔導彙整與期末評語" hidden>
       <div class="subtab-bar" role="tablist" aria-label="期末輸出模式">
         <button type="button" class="subtab-btn active" data-subtab="bcard" role="tab" aria-selected="true">📝 輔導 B 卡彙整</button>
-        <button type="button" class="subtab-btn" data-subtab="report" role="tab" aria-selected="false">🌟 成績與期末評語</button>
+        <button type="button" class="subtab-btn" data-subtab="report" role="tab" aria-selected="false">🌟 期末評語優化</button>
       </div>
 
       <!-- 子分頁 A：輔導 B 卡彙整 -->
@@ -139,43 +139,43 @@
         <div id="bcardList" class="comments-list"></div>
       </div>
 
-      <!-- 子分頁 B：成績與期末評語 -->
+      <!-- 子分頁 B：期末評語優化 -->
       <div id="subtab-report" class="subtab-panel" hidden>
         <div class="toolbar-card">
           <div class="comment-controls-grid">
             <label class="field-inline">
-              <span>字數上限</span>
+              <span>建議字數</span>
               <select id="aiMaxChars">
-                <option value="60">約 60 字</option>
-                <option value="80" selected>約 80 字</option>
-                <option value="100">約 100 字</option>
                 <option value="120">約 120 字</option>
+                <option value="160" selected>約 160 字（推薦）</option>
+                <option value="200">約 200 字</option>
+                <option value="250">約 250 字</option>
               </select>
             </label>
             <label class="field-inline">
-              <span>評語語氣</span>
+              <span>評語風格</span>
               <select id="aiTone">
-                <option value="sandwich" selected>溫和鼓勵（三明治法）</option>
-                <option value="objective">客觀具體（簡潔條理）</option>
-                <option value="warm">親切溫暖（導師口吻）</option>
+                <option value="sandwich" selected>三明治法＋名言佳句（一般學期）</option>
+                <option value="graduation">三明治法＋名言佳句（畢業／升國中祝福）</option>
+                <option value="concise">精簡溫和三明治法（約百字）</option>
               </select>
             </label>
           </div>
 
           <label class="checkbox-row">
             <input type="checkbox" id="aiAnonymize" checked>
-            <span>去識別化保護（送給 AI 時自動以「該生」取代真實姓名）</span>
+            <span>去識別化保護（送給 AI 時用「〇〇」取代姓名，回傳後於本機自動還原名字）</span>
           </label>
 
           <div class="action-wrap">
-            <button type="button" id="btnOpenBatchGrades" class="btn btn-secondary btn-sm">批次貼上成績</button>
-            <button type="button" id="btnBatchGenerate" class="btn btn-primary btn-sm">✨ 批次生成未寫評語</button>
-            <button type="button" id="btnExportCommentsCsv" class="btn btn-secondary btn-sm">匯出評語 CSV</button>
+            <button type="button" id="btnBatchGenerate" class="btn btn-primary btn-sm">✨ 批次優化未完成評語</button>
+            <button type="button" id="btnExportCommentsExcel" class="btn btn-secondary btn-sm">📥 匯出全班評語 Excel (.xlsx)</button>
+            <button type="button" id="btnExportCommentsCsv" class="btn btn-secondary btn-sm">CSV</button>
           </div>
 
           <div id="batchProgressWrap" class="batch-progress" hidden>
             <div class="batch-progress-header">
-              <span id="batchProgressText">準備生成中...</span>
+              <span id="batchProgressText">準備優化中...</span>
               <button type="button" id="btnCancelBatch" class="btn btn-danger btn-xs">停止</button>
             </div>
             <progress id="batchProgressBar" value="0" max="100"></progress>
@@ -396,28 +396,7 @@
     </form>
   </dialog>
 
-  <!-- Modal 2：批次貼上成績 -->
-  <dialog id="gradesDialog" class="app-dialog" closedby="any" aria-labelledby="gradesDialogTitle">
-    <form id="gradesForm" method="dialog" class="dialog-content">
-      <div class="dialog-header">
-        <h1 id="gradesDialogTitle">批次貼上成績</h1>
-        <button type="button" class="dialog-close-btn" data-close-dialog="gradesDialog" aria-label="關閉">✕</button>
-      </div>
-      <div class="dialog-body">
-        <p class="helper-text">
-          可直接從 Excel 複製貼上，每行一筆，格式為「座號 成績」（空白、Tab 或逗號分隔皆可），例如：<br>
-          <code>1 92</code> 或 <code>2, 85（數理佳）</code> 或 <code>3 優</code>
-        </p>
-        <textarea id="batchGradesInput" rows="8" placeholder="1 92&#10;2 85&#10;3 78"></textarea>
-      </div>
-      <div class="dialog-footer">
-        <button type="button" class="btn btn-ghost" data-close-dialog="gradesDialog">取消</button>
-        <button type="submit" value="save" class="btn btn-primary">套用成績</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Modal 3：學生名單編輯 -->
+  <!-- Modal 2：學生名單編輯 -->
   <dialog id="rosterDialog" class="app-dialog" closedby="any" aria-labelledby="rosterDialogTitle">
     <form id="rosterForm" method="dialog" class="dialog-content">
       <div class="dialog-header">
@@ -487,12 +466,12 @@
         </details>
 
         <details class="guide-section">
-          <summary>🌟 4. 期末成績與 AI 評語生成</summary>
+          <summary>🌟 4. 期末評語優化（三明治法＋名言佳句）</summary>
           <ul>
-            <li>切換到「✨ 彙整 → 🌟 成績與期末評語」，可點「<strong>批次貼上成績</strong>」直接從 Excel 複製「<code>座號 成績</code>」整批貼入。</li>
-            <li>可自訂字數（60～120 字）與語氣（預設「溫和鼓勵三明治法」：肯定亮點 → 委婉建議 → 期末期許）。</li>
-            <li>建議保持勾選「<strong>去識別化保護</strong>」，送給 AI 時會自動將姓名替換成「該生」，保護學生個資。</li>
-            <li>完成後可單筆複製貼到校務系統，或一鍵「匯出評語 CSV」。</li>
+            <li>切換到「✨ 彙整 → 🌟 期末評語優化」，先在「<strong>老師初始評語／重點</strong>」寫下幾句觀察或關鍵字（平時的日常紀錄也會一併提供 AI 參考）。</li>
+            <li>按下「<strong>✨ AI 三明治優化＋名言佳句</strong>」，AI 會以「肯定優點 → 委婉建議 → 貼合特質的名言佳句 → 溫暖祝福」的結構潤飾成自然流暢的評語（亦支援「畢業／升國中祝福」風格）。</li>
+            <li>開啟「<strong>去識別化保護</strong>」時，送給 AI 會自動以「〇〇」代替姓名，回傳後於本機自動還原成學生名字（去姓親切稱呼），兼顧隱私與溫度。</li>
+            <li>全班完成後按「<strong>📥 匯出全班評語 Excel (.xlsx)</strong>」，即可開啟 Excel 直接複製貼上至校務系統。</li>
           </ul>
         </details>
 

@@ -40,7 +40,7 @@
       seat: i + 1,
       name: '',
       studentId: '',
-      grade: '',
+      draftComment: '',
       comment: '',
       counselingSummary: '',
       counselingDate: '',
@@ -67,7 +67,7 @@
       ai: {
         apiKey: '',
         model: 'gemini-4-hydrogen',
-        maxChars: 80,
+        maxChars: 160,
         tone: 'sandwich',
         anonymize: true,
         bcardDefaultTarget: '學生',
@@ -1106,19 +1106,47 @@
     }
   }
 
+  function getFriendlyGivenName(fullName) {
+    const s = (fullName || '').trim();
+    if (!s) return '';
+    // 常見 3～4 字中文姓名取後兩字親切稱呼（例如：陳博元 -> 博元），2 字則保留全名
+    if (/^[\u4e00-\u9fff]{3,4}$/.test(s)) {
+      return s.slice(-2);
+    }
+    return s;
+  }
+
   function renderReportSubtab() {
-    document.getElementById('aiMaxChars').value = String(state.ai.maxChars || 80);
-    document.getElementById('aiTone').value = state.ai.tone || 'sandwich';
+    const validChars = ['120', '160', '200', '250'];
+    const curChars = String(state.ai.maxChars || 160);
+    document.getElementById('aiMaxChars').value = validChars.includes(curChars) ? curChars : '160';
+
+    const validTones = ['sandwich', 'graduation', 'concise'];
+    const curTone = state.ai.tone || 'sandwich';
+    document.getElementById('aiTone').value = validTones.includes(curTone) ? curTone : 'sandwich';
     document.getElementById('aiAnonymize').checked = state.ai.anonymize !== false;
 
     const listEl = document.getElementById('commentsList');
     const sorted = [...state.students].sort((a, b) => a.seat - b.seat);
 
     listEl.innerHTML = sorted.map((st) => {
-      const stLogs = state.logs.filter((l) => l.seat === st.seat);
+      const stLogs = state.logs
+        .filter((l) => l.seat === st.seat)
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
       const pos = stLogs.filter((l) => l.type === 'positive').length;
       const neg = stLogs.filter((l) => l.type === 'negative').length;
       const nameDisplay = state.ui.privacyMode ? '' : st.name;
+
+      const refHtml = stLogs.length > 0
+        ? `
+          <details class="bcard-daily-details">
+            <summary>參考平時紀錄（👍 ${pos} ／ ⚠️ ${neg}，AI 優化時也會自動參考）</summary>
+            <ul class="bcard-daily-list">
+              ${stLogs.map((l) => `<li><strong>${escapeHtml(formatDisplayDateTime(l.timestamp).slice(0, 10))}</strong>：${escapeHtml(formatDailyLogSummary(l))}</li>`).join('')}
+            </ul>
+          </details>
+        `
+        : '';
 
       return `
         <article class="comment-card" data-student-card="${st.seat}">
@@ -1126,25 +1154,32 @@
             <div class="comment-student-meta">
               <span class="seat-badge">${st.seat}號</span>
               ${nameDisplay ? `<strong>${escapeHtml(nameDisplay)}</strong>` : ''}
-              <span class="comment-stats">👍 ${pos} ／ ⚠️ ${neg}</span>
+              <span class="comment-stats">平時紀錄 👍 ${pos} ／ ⚠️ ${neg}</span>
             </div>
-            <label class="grade-input-wrap">
-              <span>成績</span>
-              <input type="text" data-grade-seat="${st.seat}" value="${escapeHtml(st.grade || '')}" placeholder="如 88 或 優">
-            </label>
           </div>
+          ${refHtml}
+          <label class="report-field-label" for="draft-${st.seat}">老師初始評語／觀察重點</label>
           <textarea
+            id="draft-${st.seat}"
+            class="draft-textarea"
+            rows="2"
+            data-draft-seat="${st.seat}"
+            placeholder="輸入幾個關鍵字或初稿，例如：個性沉穩、字跡工整、樂於助人，上課偶爾分心、數學需多練習..."
+          >${escapeHtml(st.draftComment || '')}</textarea>
+          <label class="report-field-label" for="final-${st.seat}">✨ AI 三明治優化評語（含名言佳句，可自行微調）</label>
+          <textarea
+            id="final-${st.seat}"
             class="comment-textarea"
-            rows="3"
+            rows="4"
             data-comment-seat="${st.seat}"
-            placeholder="點擊下方「✨ AI 生成」或直接手動輸入期末評語..."
+            placeholder="點擊下方「✨ AI 三明治優化」自動潤飾並加上名言佳句..."
           >${escapeHtml(st.comment || '')}</textarea>
           <div class="comment-card-footer">
             <span class="char-counter" data-char-count="${st.seat}">${(st.comment || '').length} 字</span>
             <div class="action-wrap">
               <button type="button" class="btn btn-ghost btn-xs" data-copy-prompt="${st.seat}">複製提示詞</button>
               <button type="button" class="btn btn-secondary btn-xs" data-copy-comment="${st.seat}">複製評語</button>
-              <button type="button" class="btn btn-primary btn-xs" data-gen-comment="${st.seat}">✨ AI 生成</button>
+              <button type="button" class="btn btn-primary btn-xs" data-gen-comment="${st.seat}">✨ AI 三明治優化</button>
             </div>
           </div>
         </article>
@@ -1159,14 +1194,19 @@
       .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
 
     const anonymize = state.ai.anonymize !== false;
-    const studentRef = anonymize || !st?.name ? '該生' : st.name;
+    const givenName = getFriendlyGivenName(st?.name || '');
+    const placeholderName = anonymize || !givenName ? '〇〇' : givenName;
 
     const sanitizeText = (text) => {
       if (!text) return '';
+      let out = text;
       if (anonymize && st?.name && st.name.trim()) {
-        return text.split(st.name.trim()).join('該生');
+        out = out.split(st.name.trim()).join('〇〇');
+        if (givenName && givenName !== st.name.trim()) {
+          out = out.split(givenName).join('〇〇');
+        }
       }
-      return text;
+      return out;
     };
 
     const posTagCounts = {};
@@ -1192,33 +1232,61 @@
     };
 
     const toneInstructions = {
-      sandwich: '請採用「三明治法」：先肯定優點與正向表現，再委婉具體提出可加強之處，最後給予正向期許。',
-      objective: '請採用客觀、具體、條理清晰的敘述方式，如實呈現學習與日常表現，語氣平和專業。',
-      warm: '請以溫暖親切的導師口吻撰寫，多給予肯定與鼓勵，讓家長與學生感受到關心。'
+      sandwich:
+        '採用「三明治法＋名言佳句」（一般學期版）：1. 開頭親切肯定個性優點、日常亮點或才藝；2. 中段以「若能在……」「希望你能……」等委婉溫和語氣提出具體成長建議；3. 自然融入一句貼合該生特質的鼓勵名言佳句（古人名言、名人名言或勵志格言皆可，並避免全班重複俗套）；4. 結尾給予溫暖具體的期許與加油。',
+      graduation:
+        '採用「三明治法＋名言佳句」（畢業／升國中祝福版）：1. 開頭親切肯定個性優點、才藝與同儕互動；2. 中段溫和提出可更成熟的建議；3. 自然融入一句貼合該生特質的古人云或名人名言佳句；4. 結尾溫暖祝福升上國中後持續精進、穩健前行、前程似錦。',
+      concise:
+        '採用「精簡溫和三明治法＋簡短佳句」：語氣客氣中肯、家長容易接受，精簡扼要肯定優點、委婉建議改進方向，並融入一句簡短勵志佳句與祝福。'
     };
 
-    const maxChars = Number(state.ai.maxChars) || 80;
+    const maxChars = Number(state.ai.maxChars) || 160;
     const toneGuide = toneInstructions[state.ai.tone] || toneInstructions.sandwich;
 
+    // 收集同班已出現過的名言片段提醒 AI 避免重複
+    const usedQuotes = state.students
+      .filter((s) => s.seat !== seat && s.comment)
+      .map((s) => {
+        const m = s.comment.match(/「([^」]{4,28})」/);
+        return m ? m[1] : '';
+      })
+      .filter(Boolean)
+      .slice(0, 15);
+
     const systemPrompt =
-      '你是一位資深且細心的台灣中小學班級導師，擅長撰寫自然、具體、不流於八股的學期末成績單評語（繁體中文）。' +
-      '請只輸出最終評語本文，不要加上「評語：」、引號、條列符號或額外說明。';
+      '你是一位溫暖細心、文筆優雅的台灣國小高年級班級導師，擅長以「三明治法」優化期末評語並自然融入貼切的名言佳句（繁體中文）。' +
+      '請只輸出最終評語正文（單一段落），不要加上座號、「評語：」、引號外框、條列符號或任何額外說明。';
 
     const userPrompt = [
-      `請根據以下資料，為「${studentRef}」撰寫一段學期末評語：`,
-      `- 字數要求：約 ${maxChars} 字（嚴格控制在 ${Math.max(40, maxChars - 15)} 至 ${maxChars + 15} 字之間）。`,
-      `- 風格要求：${toneGuide}`,
-      `- 學期成績表現：${st?.grade ? sanitizeText(st.grade) : '未特別填寫（請以日常行為為主，或溫和提及課業穩健進步）'}`,
-      `- 正向行為統計：${formatCountMap(posTagCounts)}`,
-      `- 待改進／輔導統計：${formatCountMap(negTagCounts)}`,
-      details.length > 0 ? `- 具體輔導紀錄摘錄：\n${details.slice(-15).join('\n')}` : '- 具體輔導紀錄摘錄：無額外文字備註（行為平穩）。',
+      `請根據老師輸入的初始評語與平時紀錄，為「${placeholderName}」優化撰寫一段期末評語：`,
+      `- 字數要求：約 ${maxChars} 字（控制在 ${Math.max(80, maxChars - 25)} 至 ${maxChars + 25} 字之間）。`,
+      `- 風格與結構：${toneGuide}`,
+      `- 老師輸入的初始評語／觀察重點：${st?.draftComment?.trim() ? sanitizeText(st.draftComment.trim()) : '（老師未填初稿，請主要依據下方平時紀錄撰寫；若也無紀錄，請撰寫溫和正向的一般鼓勵評語）'}`,
+      `- 平時正向標籤統計：${formatCountMap(posTagCounts)}`,
+      `- 平時待改進標籤統計：${formatCountMap(negTagCounts)}`,
+      details.length > 0 ? `- 平時日常紀錄參考：\n${details.slice(-12).join('\n')}` : '',
+      usedQuotes.length > 0 ? `- 同班已使用過的名言佳句（請選用不同佳句避免重複）：${usedQuotes.join('；')}` : '',
+      '',
+      '參考優良風格範例：',
+      '「〇〇個性沉穩，善解人意，做事積極進取，展現良好的學習態度。平時字跡工整秀麗，書寫認真，用心可見；待人真誠和善，樂於助人，與同學相處融洽，是班上貼心又值得信賴的好夥伴。若能在課堂上更加專注，學習表現必能更上一層樓。正如名言所說：『態度決定高度，努力成就未來。』願你帶著這份穩重與溫暖，持續發光發熱，勇敢追夢，創造更美好的成長與進步！」',
       '',
       '注意事項：',
-      '1. 若有「待改進」項目，請轉化為具體且具建設性的成長建議，切勿直接指責。',
-      '2. 不要在評語中出現學生座號或「該生」兩字，直接以主詞省略的台灣成績單慣用評語寫法即可（例如：「性情溫和有禮，上課專注投入……」）。'
-    ].join('\n');
+      `1. 請以「${placeholderName}」作為親切開頭（例如：「${placeholderName}是個……」「${placeholderName}個性……」），並適度以「你」與學生對話。`,
+      '2. 務必自然融入一句貼合該生特質的鼓勵名言佳句（用「」括起）。',
+      '3. 所有待改進項目請以委婉正向的「若能……」「期許你……」轉化，切勿直接指責。'
+    ].filter(Boolean).join('\n');
 
-    return { systemPrompt, userPrompt };
+    return { systemPrompt, userPrompt, anonymize, givenName };
+  }
+
+  function restoreStudentName(text, { anonymize, givenName }) {
+    if (!text) return '';
+    if (!anonymize) return text;
+    if (givenName) {
+      return text.split('〇〇').join(givenName).split('○○').join(givenName);
+    }
+    // 若老師尚未填入學生姓名，溫和去掉佔位符開頭
+    return text.replace(/^[〇○]{2}(是個|是一個|為人)?/u, '').replace(/[〇○]{2}/gu, '你');
   }
 
   async function callGeminiApi(systemPrompt, userPrompt, signal) {
@@ -1277,8 +1345,9 @@
     }
 
     try {
-      const { systemPrompt, userPrompt } = buildStudentPrompt(seat);
-      const comment = await callGeminiApi(systemPrompt, userPrompt);
+      const promptCtx = buildStudentPrompt(seat);
+      const rawComment = await callGeminiApi(promptCtx.systemPrompt, promptCtx.userPrompt);
+      const comment = restoreStudentName(rawComment, promptCtx);
       st.comment = comment;
       saveState();
 
@@ -1286,7 +1355,7 @@
       const counter = document.querySelector(`[data-char-count="${seat}"]`);
       if (ta) ta.value = comment;
       if (counter) counter.textContent = `${comment.length} 字`;
-      showToast(`${seat}號 評語已生成`);
+      showToast(`${seat}號 評語已優化完成`);
     } catch (err) {
       showToast(`生成失敗：${err.message}`, 3600);
     } finally {
@@ -1331,8 +1400,9 @@
       if (batchAbortController.signal.aborted) break;
       textEl.textContent = `正在生成 ${st.seat}號 評語（${doneCount + 1} / ${targets.length}）...`;
       try {
-        const { systemPrompt, userPrompt } = buildStudentPrompt(st.seat);
-        const comment = await callGeminiApi(systemPrompt, userPrompt, batchAbortController.signal);
+        const promptCtx = buildStudentPrompt(st.seat);
+        const rawComment = await callGeminiApi(promptCtx.systemPrompt, promptCtx.userPrompt, batchAbortController.signal);
+        const comment = restoreStudentName(rawComment, promptCtx);
         st.comment = comment;
         saveState();
 
@@ -1542,25 +1612,54 @@
     showToast('已匯出日常紀錄明細 CSV');
   }
 
-  function exportCommentsCsv() {
+  function buildCommentsExportMatrix() {
     const sorted = [...state.students].sort((a, b) => a.seat - b.seat);
-    const header = ['座號', '姓名', '學期成績', '正向次數', '待改進次數', '期末評語'];
-    const rows = sorted.map((st) => {
-      const stLogs = state.logs.filter((l) => l.seat === st.seat);
-      const pos = stLogs.filter((l) => l.type === 'positive').length;
-      const neg = stLogs.filter((l) => l.type === 'negative').length;
-      return [
-        st.seat,
-        st.name || '',
-        st.grade || '',
-        pos,
-        neg,
-        st.comment || ''
-      ].map(csvCell).join(',');
-    });
-    const csv = '\uFEFF' + [header.map(csvCell).join(','), ...rows].join('\r\n');
-    const dateStamp = toLocalDateTimeInputValue().slice(0, 10);
-    downloadFile(`${state.className}_期末評語_${dateStamp}.csv`, csv, 'text/csv;charset=utf-8');
+    const header = ['座號', '姓名', '老師初始評語', '期末評語', '字數'];
+    const rows = sorted.map((st) => [
+      pad2(st.seat),
+      st.name || '',
+      st.draftComment || '',
+      st.comment || '',
+      (st.comment || '').length
+    ]);
+    return { header, rows };
+  }
+
+  function exportCommentsExcel() {
+    const { header, rows } = buildCommentsExportMatrix();
+    const hasAny = rows.some((r) => String(r[3]).trim().length > 0);
+    if (!hasAny) {
+      showToast('目前尚未有任何已完成的期末評語可匯出');
+      return;
+    }
+    const stamp = fileTimeStamp();
+    if (typeof window.XLSX === 'undefined') {
+      showToast('離線模式無法載入 Excel 元件，已改用 CSV 匯出', 3000);
+      exportCommentsCsv();
+      return;
+    }
+    const ws = window.XLSX.utils.aoa_to_sheet([header, ...rows]);
+    for (let r = 1; r <= rows.length; r++) {
+      const addr = window.XLSX.utils.encode_cell({ r, c: 0 });
+      if (ws[addr]) ws[addr].t = 's';
+    }
+    ws['!cols'] = [
+      { wch: 6 }, { wch: 10 }, { wch: 30 }, { wch: 70 }, { wch: 6 }
+    ];
+    const wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, ws, '期末評語');
+    window.XLSX.writeFile(wb, `${state.className}_期末評語_${stamp}.xlsx`);
+    showToast('已匯出全班期末評語 Excel (.xlsx)');
+  }
+
+  function exportCommentsCsv() {
+    const { header, rows } = buildCommentsExportMatrix();
+    const csv = '\uFEFF' + [
+      header.map(csvCell).join(','),
+      ...rows.map((r) => r.map(csvCell).join(','))
+    ].join('\r\n');
+    const stamp = fileTimeStamp();
+    downloadFile(`${state.className}_期末評語_${stamp}.csv`, csv, 'text/csv;charset=utf-8');
     showToast('已匯出期末評語 CSV');
   }
 
@@ -1856,7 +1955,7 @@
 
     // Comments tab controls
     document.getElementById('aiMaxChars').addEventListener('change', (e) => {
-      state.ai.maxChars = Number(e.target.value) || 80;
+      state.ai.maxChars = Number(e.target.value) || 160;
       saveState();
     });
     document.getElementById('aiTone').addEventListener('change', (e) => {
@@ -1872,45 +1971,16 @@
     document.getElementById('btnCancelBatch').addEventListener('click', () => {
       if (batchAbortController) batchAbortController.abort();
     });
+    document.getElementById('btnExportCommentsExcel').addEventListener('click', exportCommentsExcel);
     document.getElementById('btnExportCommentsCsv').addEventListener('click', exportCommentsCsv);
 
-    // Batch grades dialog
-    document.getElementById('btnOpenBatchGrades').addEventListener('click', () => {
-      document.getElementById('batchGradesInput').value = '';
-      document.getElementById('gradesDialog').showModal();
-    });
-
-    document.getElementById('gradesForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const raw = document.getElementById('batchGradesInput').value;
-      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      let updated = 0;
-
-      for (const line of lines) {
-        const match = line.match(/^(\d+)[\s,，\t]+(.+)$/);
-        if (!match) continue;
-        const seat = Number(match[1]);
-        const grade = match[2].trim();
-        const st = getStudent(seat);
-        if (st) {
-          st.grade = grade;
-          updated++;
-        }
-      }
-
-      saveState();
-      document.getElementById('gradesDialog').close('save');
-      renderCommentsTab();
-      showToast(`已套用 ${updated} 位學生的成績`);
-    });
-
-    // Comments list delegation (inline grade/comment edit & buttons)
+    // Comments list delegation (inline draft/comment edit & buttons)
     const commentsList = document.getElementById('commentsList');
     commentsList.addEventListener('input', (e) => {
-      if (e.target.matches('[data-grade-seat]')) {
-        const st = getStudent(Number(e.target.dataset.gradeSeat));
+      if (e.target.matches('[data-draft-seat]')) {
+        const st = getStudent(Number(e.target.dataset.draftSeat));
         if (st) {
-          st.grade = e.target.value;
+          st.draftComment = e.target.value;
           saveState();
         }
       } else if (e.target.matches('[data-comment-seat]')) {
@@ -2045,7 +2115,7 @@
           seat,
           name,
           studentId: studentId || prev?.studentId || '',
-          grade: prev?.grade || '',
+          draftComment: prev?.draftComment || '',
           comment: prev?.comment || '',
           counselingSummary: prev?.counselingSummary || '',
           counselingDate: prev?.counselingDate || '',
