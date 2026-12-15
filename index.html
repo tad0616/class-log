@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=15">
+  <link rel="stylesheet" href="./styles.css?v=16">
 </head>
 <body>
   <header class="app-header">
@@ -290,7 +290,7 @@
       <div class="settings-card">
         <h2>本機資料備份與系統更新</h2>
         <p class="helper-text">
-          目前版本：<strong>v15</strong>。所有資料皆存於本機瀏覽器，建議定期匯出 JSON 備份檔保存。「檢查更新」僅會重載程式畫面，<strong>不會刪除你的任何紀錄</strong>。
+          目前版本：<strong>v16</strong>。所有資料皆存於本機瀏覽器，建議定期匯出 JSON 備份檔保存。「檢查更新」僅會重載程式畫面，<strong>不會刪除你的任何紀錄</strong>。
         </p>
         <div class="action-wrap">
           <button type="button" id="btnForceUpdateApp" class="btn btn-secondary btn-sm">🔄 檢查並更新版本</button>
@@ -443,7 +443,29 @@
         </details>
 
         <details class="guide-section">
-          <summary>⚡ 2. 平時課間 5 秒快記技巧（日常備忘 vs 輔導 B 卡）</summary>
+          <summary>🔑 2. Gemini API Key 申請教學（免費版 vs 付費穩定版）</summary>
+          <ul>
+            <li><strong>🆓 免費版（Free Tier，0 元起步）</strong>：
+              <ol>
+                <li>用個人 Google 帳號登入 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio（API Keys）</a>。</li>
+                <li>點 <strong>Create API key</strong> → 點 <strong>Copy key</strong> 複製整串金鑰（新版為 <code>AQ.</code> 開頭，舊版為 <code>AIza</code> 開頭，皆可直接使用）。</li>
+                <li>貼到本 App「⚙️ 設定 → Gemini API Key」，模型建議選 <strong>「自動選擇最穩模型（推薦）」</strong>，再按「測試連線」。</li>
+                <li><em>提醒</em>：免費層尖峰時段偶爾會塞車，且資料可能用於改善產品，建議保持開啟「去識別化保護」。</li>
+              </ol>
+            </li>
+            <li><strong>⚡ 付費穩定版（Paid Tier 1，幾乎不塞車＋不訓練資料）</strong>：
+              <ol>
+                <li>到 <a href="https://aistudio.google.com/projects" target="_blank" rel="noopener noreferrer">Google AI Studio（Projects）</a>，為專案點 <strong>Set up billing</strong> 啟用預付帳單（Prepay，首次最低儲值 <strong>$5 美金</strong> 即可解鎖 Tier 1；若餘額為 $0 會出現 <code>prepayment credits are depleted</code> 暫停服務）。</li>
+                <li><strong>有訂閱 Google AI Pro 的福利</strong>：可領取每月 <strong>$10 美金 Google Cloud credit</strong>（未用完可跨月累積 12 個月）。解鎖 Paid Tier 後會<strong>優先扣除每月贈送的 $10 額度</strong>；帶一個班整學期實際用量不到 $0.5，等於幾乎不會扣到預付款！</li>
+                <li><strong>安全建議</strong>：在 Google AI Studio 的 Spend 頁面點 <strong>Set spend cap</strong>，設定每月上限（如 NT$150～NT$300），安心又不會超支。</li>
+                <li>升級後確認 App 貼的是該 <strong>Tier 1 專案</strong> 的金鑰，所有模型（含 <code>gemini-4-hydrogen</code>）皆可穩定使用，且資料不用於訓練模型。</li>
+              </ol>
+            </li>
+          </ul>
+        </details>
+
+        <details class="guide-section">
+          <summary>⚡ 3. 平時課間 5 秒快記技巧（日常備忘 vs 輔導 B 卡）</summary>
           <ul>
             <li><strong>單純日常備忘（給期末評語參考）</strong>：點座號 → 語音講出「補充說明／事件原貌」→ 儲存。不填輔導處理就不會自動塞進輔導 B 卡，但期末寫評語時 AI 會參考到！</li>
             <li><strong>有輔導介入時（同時進輔導 B 卡）</strong>：講完事件後可點「💡 AI 建議輔導方式」參考做法，填入「老師輔導方式／後續處理」後，勾選「📝 儲存後同時加入輔導 B 卡」（或事後在「📋 紀錄」頁點「✨ 轉成輔導 B 卡」），即可自動整理成一段完整的輔導 B 卡紀錄。</li>
@@ -453,7 +475,7 @@
         </details>
 
         <details class="guide-section">
-          <summary>📝 3. 輔導 B 卡管理（每生可 1 筆或多筆）與匯入台南市系統</summary>
+          <summary>📝 4. 輔導 B 卡管理（每生可 1 筆或多筆）與匯入台南市系統</summary>
           <ul>
             <li><strong>每生至少 1 筆、也可多筆</strong>：在「✨ 彙整 → 📝 輔導 B 卡彙整」中，同一位學生這學期可以累積多筆不同日期的輔導紀錄；每筆都是一段完整、中性客觀的敘述（不硬拆四要點）。</li>
             <li><strong>什麼是「一心無二」原則？</strong>因家長依法可調閱輔導紀錄，撰寫時必須：
@@ -468,7 +490,7 @@
         </details>
 
         <details class="guide-section">
-          <summary>🌟 4. 期末評語優化（三明治法＋名言佳句）</summary>
+          <summary>🌟 5. 期末評語優化（三明治法＋白話名言佳句）</summary>
           <ul>
             <li>切換到「✨ 彙整 → 🌟 期末評語優化」，先在「<strong>老師初始評語／重點</strong>」寫下幾句觀察或關鍵字（平時的日常紀錄也會一併提供 AI 參考）。</li>
             <li>按下「<strong>✨ AI 三明治優化＋名言佳句</strong>」，AI 會以「肯定優點 → 委婉建議 → 貼合特質的名言佳句 → 溫暖祝福」的結構潤飾成自然流暢的評語（亦支援「畢業／升國中祝福」風格）。</li>
@@ -478,7 +500,7 @@
         </details>
 
         <details class="guide-section">
-          <summary>📱 5. 手機安裝成 App 與重要備份提醒</summary>
+          <summary>📱 6. 手機安裝成 App 與重要備份提醒</summary>
           <ul>
             <li><strong>安裝到桌面</strong>：
               <ul>
@@ -497,7 +519,7 @@
         </details>
 
         <details class="guide-section">
-          <summary>💬 6. 常見問題（FAQ）</summary>
+          <summary>💬 7. 常見問題（FAQ）</summary>
           <ul>
             <li><strong>Q：測試連線出現 <code>high demand</code> 怎麼辦？</strong><br>代表該模型當下使用人潮較多（暫時塞車），等幾秒重試，或在設定頁改選 <code>gemini-3.8-flash</code>／<code>gemini-3.5-flash-lite</code> 即可。</li>
             <li><strong>Q：API Key 跟 Google AI Pro 訂閱有關嗎？</strong><br>沒有關係，兩者分開計算。Google AI Studio 提供的免費 API 額度就足夠一個班使用。</li>
@@ -527,6 +549,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="./app.js?v=15" defer></script>
+  <script src="./app.js?v=16" defer></script>
 </body>
 </html>
