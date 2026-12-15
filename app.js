@@ -2023,8 +2023,8 @@
       }
     });
 
-    // Settings events
-    document.getElementById('btnSaveClassInfo').addEventListener('click', () => {
+    // Settings events（班級資訊即時自動儲存並同步更新左上角標題）
+    const saveClassInfoFields = ({ notify = false } = {}) => {
       state.className = document.getElementById('settingClassName').value.trim() || '我的班級';
       state.academicYear = document.getElementById('settingAcademicYear').value.trim();
       state.term = document.getElementById('settingTerm').value;
@@ -2032,8 +2032,13 @@
       state.classCode = document.getElementById('settingClassCode').value.trim();
       saveState();
       renderHeader();
-      showToast('已儲存班級與校務匯出資訊');
+      if (notify) showToast('已儲存班級與校務匯出資訊');
+    };
+    document.getElementById('btnSaveClassInfo').addEventListener('click', () => saveClassInfoFields({ notify: true }));
+    ['settingClassName', 'settingAcademicYear', 'settingGradeLevel', 'settingClassCode'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', () => saveClassInfoFields());
     });
+    document.getElementById('settingTerm').addEventListener('change', () => saveClassInfoFields());
 
     document.getElementById('btnSaveApiSettings').addEventListener('click', () => {
       state.ai.apiKey = document.getElementById('settingApiKey').value.trim();
@@ -2170,7 +2175,22 @@
       renderTagEditors();
     });
 
-    // Backup & Reset
+    // Backup, Update & Reset
+    document.getElementById('btnForceUpdateApp').addEventListener('click', async () => {
+      showToast('正在檢查並更新至最新版...');
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.update()));
+        }
+      } catch {}
+      location.reload();
+    });
+
     document.getElementById('btnExportBackup').addEventListener('click', exportJsonBackup);
     document.getElementById('inputImportBackup').addEventListener('change', (e) => {
       const file = e.target.files?.[0];
@@ -2198,17 +2218,25 @@
       location.hostname === 'localhost' ||
       location.hostname === '127.0.0.1';
     if (!isSecure) return;
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      reg.update().catch(() => {});
+    }).catch(() => {});
   }
 
   // =========================================================
   // Init
   // =========================================================
   function init() {
+    renderHeader();
     setupDialogBehaviors();
     setupVoiceInput();
     bindEvents();
-    renderHeader();
     renderQuickTab();
     registerServiceWorker();
   }

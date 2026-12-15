@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=12">
 </head>
 <body>
   <header class="app-header">
@@ -287,11 +287,12 @@
       </div>
 
       <div class="settings-card">
-        <h2>本機資料備份與還原</h2>
+        <h2>本機資料備份與系統更新</h2>
         <p class="helper-text">
-          所有資料皆存於本機瀏覽器。建議每月或換手機前匯出一次 JSON 備份檔保存。
+          目前版本：<strong>v12</strong>。所有資料皆存於本機瀏覽器，建議定期匯出 JSON 備份檔保存。「檢查更新」僅會重載程式畫面，<strong>不會刪除你的任何紀錄</strong>。
         </p>
         <div class="action-wrap">
+          <button type="button" id="btnForceUpdateApp" class="btn btn-secondary btn-sm">🔄 檢查並更新版本</button>
           <button type="button" id="btnExportBackup" class="btn btn-secondary btn-sm">匯出備份 (JSON)</button>
           <label class="btn btn-secondary btn-sm file-btn">
             匯入還原 (JSON)
@@ -525,6 +526,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./app.js?v=12" defer></script>
 </body>
 </html>
