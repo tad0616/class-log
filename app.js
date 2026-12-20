@@ -42,6 +42,7 @@
       studentId: '',
       draftComment: '',
       comment: '',
+      fourCharComment: '',
       counselingSummary: '',
       counselingDate: '',
       counselingTarget: '學生',
@@ -1148,10 +1149,10 @@
     const curChars = String(state.ai.maxChars || 160);
     document.getElementById('aiMaxChars').value = validChars.includes(curChars) ? curChars : '160';
 
-    const validTones = ['sandwich', 'graduation', 'concise', 'fourchar'];
+    const validTones = ['sandwich', 'graduation', 'concise'];
     const curTone = state.ai.tone || 'sandwich';
     document.getElementById('aiTone').value = validTones.includes(curTone) ? curTone : 'sandwich';
-    document.getElementById('aiMaxChars').disabled = curTone === 'fourchar';
+    document.getElementById('aiMaxChars').disabled = false;
     document.getElementById('aiAnonymize').checked = state.ai.anonymize !== false;
 
     const listEl = document.getElementById('commentsList');
@@ -1195,20 +1196,32 @@
             placeholder="輸入或用語音說出幾個關鍵字／初稿，例如：個性沉穩、字跡工整、樂於助人，上課偶爾分心..."
           >${escapeHtml(st.draftComment || '')}</textarea>
           ${SpeechRecognitionCtor ? `<button type="button" class="btn btn-secondary btn-voice btn-voice-sm" data-voice-draft="${st.seat}">🎤 語音輸入初始評語</button>` : ''}
-          <label class="report-field-label" for="final-${st.seat}">✨ AI 三明治優化評語（含名言佳句，可自行微調）</label>
+          <label class="report-field-label" for="final-${st.seat}">✨ AI 優化評語（三明治法＋名言佳句，可自行微調）</label>
           <textarea
             id="final-${st.seat}"
             class="comment-textarea"
             rows="4"
             data-comment-seat="${st.seat}"
-            placeholder="點擊下方「✨ AI 三明治優化」自動潤飾並加上名言佳句..."
+            placeholder="點擊下方「✨ AI 優化評語」同時產生長評語與四字箴言..."
           >${escapeHtml(st.comment || '')}</textarea>
+          <label class="report-field-label" for="fourchar-${st.seat}">🏷️ 四字箴言評語（4組逗號分隔＋句號，正面為主、負面最多1組）</label>
+          <div class="fourchar-row">
+            <input
+              type="text"
+              id="fourchar-${st.seat}"
+              data-fourchar-seat="${st.seat}"
+              value="${escapeHtml(st.fourCharComment || '')}"
+              placeholder="例如：溫和有禮，樂於助人，字跡工整，宜更專注。"
+            >
+            <button type="button" class="btn btn-secondary btn-xs" data-copy-fourchar="${st.seat}">複製四字</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-gen-fourchar="${st.seat}">🏷️ 重產</button>
+          </div>
           <div class="comment-card-footer">
             <span class="char-counter" data-char-count="${st.seat}">${(st.comment || '').length} 字</span>
             <div class="action-wrap">
               <button type="button" class="btn btn-ghost btn-xs" data-copy-prompt="${st.seat}">複製提示詞</button>
               <button type="button" class="btn btn-secondary btn-xs" data-copy-comment="${st.seat}">複製評語</button>
-              <button type="button" class="btn btn-primary btn-xs" data-gen-comment="${st.seat}">✨ AI 三明治優化</button>
+              <button type="button" class="btn btn-primary btn-xs" data-gen-comment="${st.seat}">✨ AI 優化評語</button>
             </div>
           </div>
         </article>
@@ -1216,7 +1229,17 @@
     }).join('');
   }
 
-  function buildStudentPrompt(seat) {
+  function normalizeFourCharOutput(text) {
+    if (!text) return '';
+    const cleaned = String(text)
+      .replace(/["'「」『』\s]/g, '')
+      .replace(/[,、]/g, '，')
+      .replace(/[。！!；;]+$/g, '')
+      .replace(/^，+|，+$/g, '');
+    return cleaned ? `${cleaned}。` : '';
+  }
+
+  function collectStudentCommentContext(seat) {
     const st = getStudent(seat);
     const stLogs = state.logs
       .filter((l) => l.seat === seat)
@@ -1260,36 +1283,69 @@
       return entries.length ? entries.map(([k, v]) => `${k}(${v}次)`).join('、') : '無特別紀錄';
     };
 
-    const isFourChar = state.ai.tone === 'fourchar';
-    if (isFourChar) {
-      const usedCombos = state.students
-        .filter((s) => s.seat !== seat && s.comment && s.comment.includes('，'))
-        .map((s) => s.comment.trim())
-        .slice(0, 12);
+    const usedFourChar = state.students
+      .filter((s) => s.seat !== seat && s.fourCharComment)
+      .map((s) => s.fourCharComment.trim())
+      .slice(0, 12);
 
-      const systemPrompt =
-        '你是一位溫暖細心的台灣國小班級導師，擅長撰寫精煉貼切的「四字箴言」期末評語（繁體中文）。' +
-        '請嚴格遵守輸出格式：只輸出 4 組四字短語，每組之間用全形逗號「，」隔開，結尾加上全形句號「。」。' +
-        '不要加上學生姓名、座號、「評語：」、引號、換行或任何額外說明。';
+    const usedQuotes = state.students
+      .filter((s) => s.seat !== seat && s.comment)
+      .map((s) => {
+        const m = s.comment.match(/「([^」]{4,28})」/);
+        return m ? m[1] : '';
+      })
+      .filter(Boolean)
+      .slice(0, 15);
 
-      const userPrompt = [
-        '請根據老師輸入的初始評語與平時紀錄，為該生撰寫「四字箴言」版期末評語：',
-        `- 老師輸入的初始評語／觀察重點：${st?.draftComment?.trim() ? sanitizeText(st.draftComment.trim()) : '（老師未填初稿，請主要依據下方平時紀錄撰寫；若也無紀錄，請撰寫 4 組正向鼓勵的四字評語）'}`,
-        `- 平時正向標籤統計：${formatCountMap(posTagCounts)}`,
-        `- 平時待改進標籤統計：${formatCountMap(negTagCounts)}`,
-        details.length > 0 ? `- 平時日常紀錄參考：\n${details.slice(-12).join('\n')}` : '',
-        usedCombos.length > 0 ? `- 同班已使用過的組合（請盡量變化用詞避免雷同）：${usedCombos.join('／')}` : '',
-        '',
-        '嚴格規則：',
-        '1. 必須剛好 4 組，每一組必須「剛好 4 個中文字」（例如：溫和有禮，樂於助人，字跡工整，宜更專注。）。',
-        '2. 盡量以「正面、肯定」的四字箴言為主（3～4 組正面）。',
-        '3. 若有需要提醒的負面／待改進面向，**最多只能放 1 組**，且用詞需溫和委婉、家長可接受（例如：尚須專注、有待細心、宜多傾聽、需更主動、多加練習）；若沒有明顯待改進之處，4 組全數用正面評語。',
-        '4. 每組之間只用全形逗號「，」隔開，最後加上全形句號「。」。',
-        '5. 不要出現學生姓名、〇〇、座號或任何說明文字。'
-      ].filter(Boolean).join('\n');
+    return {
+      st,
+      anonymize,
+      givenName,
+      placeholderName,
+      sanitizeText,
+      posSummary: formatCountMap(posTagCounts),
+      negSummary: formatCountMap(negTagCounts),
+      details,
+      usedFourChar,
+      usedQuotes
+    };
+  }
 
-      return { systemPrompt, userPrompt, anonymize, givenName, tone: 'fourchar' };
-    }
+  function buildFourCharOnlyPrompt(seat) {
+    const ctx = collectStudentCommentContext(seat);
+    const { st, sanitizeText, posSummary, negSummary, details, usedFourChar } = ctx;
+
+    const systemPrompt =
+      '你是一位溫暖細心的台灣國小班級導師，擅長撰寫精煉貼切的「四字箴言」期末評語（繁體中文）。' +
+      '請嚴格遵守輸出格式：只輸出 4 組四字短語，每組之間用全形逗號「，」隔開，結尾加上全形句號「。」。' +
+      '不要加上學生姓名、座號、「評語：」、引號、換行或任何額外說明。';
+
+    const userPrompt = [
+      '請根據老師輸入的初始評語、現有評語與平時紀錄，為該生撰寫「四字箴言」評語：',
+      `- 老師輸入的初始評語／觀察重點：${st?.draftComment?.trim() ? sanitizeText(st.draftComment.trim()) : '（未填初稿）'}`,
+      st?.comment?.trim() ? `- 現有期末評語參考：${sanitizeText(st.comment.trim())}` : '',
+      `- 平時正向標籤統計：${posSummary}`,
+      `- 平時待改進標籤統計：${negSummary}`,
+      details.length > 0 ? `- 平時日常紀錄參考：\n${details.slice(-10).join('\n')}` : '',
+      usedFourChar.length > 0 ? `- 同班已使用過的組合（請盡量變化用詞避免雷同）：${usedFourChar.join('／')}` : '',
+      '',
+      '嚴格規則：',
+      '1. 必須剛好 4 組，每一組必須「剛好 4 個中文字」（例如：溫和有禮，樂於助人，字跡工整，宜更專注。）。',
+      '2. 盡量以「正面、肯定」的四字箴言為主（3～4 組正面）。',
+      '3. 若有需要提醒的負面／待改進面向，最多只能放 1 組，且用詞溫和委婉（例如：尚須專注、有待細心、宜多傾聽、需更主動）；若無明顯待改進之處，4 組全數用正面評語。',
+      '4. 每組之間只用全形逗號「，」隔開，最後加上全形句號「。」。',
+      '5. 不要出現學生姓名、〇〇、座號或任何說明文字。'
+    ].filter(Boolean).join('\n');
+
+    return { systemPrompt, userPrompt };
+  }
+
+  function buildStudentPrompt(seat) {
+    const ctx = collectStudentCommentContext(seat);
+    const {
+      st, anonymize, givenName, placeholderName, sanitizeText,
+      posSummary, negSummary, details, usedFourChar, usedQuotes
+    } = ctx;
 
     const toneInstructions = {
       sandwich:
@@ -1303,58 +1359,63 @@
     const maxChars = Number(state.ai.maxChars) || 160;
     const toneGuide = toneInstructions[state.ai.tone] || toneInstructions.sandwich;
 
-    // 收集同班已出現過的名言片段提醒 AI 避免重複
-    const usedQuotes = state.students
-      .filter((s) => s.seat !== seat && s.comment)
-      .map((s) => {
-        const m = s.comment.match(/「([^」]{4,28})」/);
-        return m ? m[1] : '';
-      })
-      .filter(Boolean)
-      .slice(0, 15);
-
     const systemPrompt =
-      '你是一位溫暖細心、文筆優雅的台灣國小高年級班級導師，擅長以「三明治法」優化期末評語並自然融入貼切的名言佳句（繁體中文）。' +
-      '請只輸出最終評語正文（單一段落），不要加上座號、「評語：」、引號外框、條列符號或任何額外說明。';
+      '你是一位溫暖細心、文筆優雅的台灣國小高年級班級導師，擅長同時撰寫「三明治法長評語（含白話名言佳句）」與「四字箴言評語」（繁體中文）。' +
+      '請只輸出一個純 JSON 物件，格式嚴格為 {"comment":"...","fourChar":"..."}，不要加上 markdown 程式碼區塊標記或任何額外說明。';
 
     const userPrompt = [
-      `請根據老師輸入的初始評語與平時紀錄，為「${placeholderName}」優化撰寫一段期末評語：`,
-      `- 字數要求：約 ${maxChars} 字（控制在 ${Math.max(80, maxChars - 25)} 至 ${maxChars + 25} 字之間）。`,
-      `- 風格與結構：${toneGuide}`,
+      `請根據老師輸入的初始評語與平時紀錄，同時為「${placeholderName}」產生兩份期末評語，以 JSON 格式回傳：`,
       `- 老師輸入的初始評語／觀察重點：${st?.draftComment?.trim() ? sanitizeText(st.draftComment.trim()) : '（老師未填初稿，請主要依據下方平時紀錄撰寫；若也無紀錄，請撰寫溫和正向的一般鼓勵評語）'}`,
-      `- 平時正向標籤統計：${formatCountMap(posTagCounts)}`,
-      `- 平時待改進標籤統計：${formatCountMap(negTagCounts)}`,
+      `- 平時正向標籤統計：${posSummary}`,
+      `- 平時待改進標籤統計：${negSummary}`,
       details.length > 0 ? `- 平時日常紀錄參考：\n${details.slice(-12).join('\n')}` : '',
       usedQuotes.length > 0 ? `- 同班已使用過的名言佳句（請選用不同佳句避免重複）：${usedQuotes.join('；')}` : '',
+      usedFourChar.length > 0 ? `- 同班已使用過的四字箴言（請變化用詞避免雷同）：${usedFourChar.join('／')}` : '',
       '',
-      '參考優良風格範例：',
-      '「〇〇個性沉穩，善解人意，做事積極進取，展現良好的學習態度。平時字跡工整秀麗，書寫認真，用心可見；待人真誠和善，樂於助人，與同學相處融洽，是班上貼心又值得信賴的好夥伴。若能在課堂上更加專注，學習表現必能更上一層樓。正如名言所說：『態度決定高度，努力成就未來。』願你帶著這份穩重與溫暖，持續發光發熱，勇敢追夢，創造更美好的成長與進步！」',
+      '【欄位 1："comment"（長版三明治優化評語）】',
+      `- 字數要求：約 ${maxChars} 字（控制在 ${Math.max(80, maxChars - 25)} 至 ${maxChars + 25} 字之間）。`,
+      `- 風格與結構：${toneGuide}`,
+      `- 請以「${placeholderName}」作為親切開頭（例如：「${placeholderName}是個……」「${placeholderName}個性……」），並適度以「你」與學生對話。`,
+      '- 務必自然融入一句「現代白話文、國小孩子一看就懂」的鼓勵名言佳句（用「」括起），嚴格避免文言文或艱澀古文。',
+      '- 所有待改進項目請以委婉正向的「若能……」「期許你……」轉化，切勿直接指責。',
       '',
-      '注意事項：',
-      `1. 請以「${placeholderName}」作為親切開頭（例如：「${placeholderName}是個……」「${placeholderName}個性……」），並適度以「你」與學生對話。`,
-      '2. 務必自然融入一句「現代白話文、國小孩子一看就懂」的鼓勵名言佳句（用「」括起），例如：「態度決定高度，努力成就未來」「只要肯努力，就一定會有進步」「不怕慢，只怕站」「勇敢跨出一步，就會看見不一樣的風景」「把每件小事做好，就是在變更好」「會說話是能力，懂得傾聽是智慧」「願意多嘗試，就會多一分進步」「面對陽光，陰影就在背後」等；請嚴格避免使用文言文或艱澀古文（如「學而不思則罔」「玉不琢不成器」「謙受益滿招損」「業精於勤荒於嬉」等）。',
-      '3. 所有待改進項目請以委婉正向的「若能……」「期許你……」轉化，切勿直接指責。'
+      '【欄位 2："fourChar"（四字箴言評語）】',
+      '- 必須剛好 4 組，每組剛好 4 個中文字，用全形逗號「，」隔開，結尾加上全形句號「。」（例如：溫和有禮，樂於助人，字跡工整，宜更專注。）。',
+      '- 以正面肯定為主（3～4 組正面），若有負面／待改進提醒最多只能 1 組且用詞溫和委婉；若無明顯待改進之處，4 組全數用正面評語。',
+      '- 不要包含姓名、〇〇、座號或額外符號。'
     ].filter(Boolean).join('\n');
 
-    return { systemPrompt, userPrompt, anonymize, givenName, tone: state.ai.tone || 'sandwich' };
+    return { systemPrompt, userPrompt, anonymize, givenName };
   }
 
-  function restoreStudentName(text, { anonymize, givenName, tone }) {
+  function restoreStudentName(text, { anonymize, givenName }) {
     if (!text) return '';
-    if (tone === 'fourchar') {
-      const cleaned = text
-        .replace(/["'「」『』\s]/g, '')
-        .replace(/[,、]/g, '，')
-        .replace(/[。！!；;]+$/g, '')
-        .replace(/^，+|，+$/g, '');
-      return cleaned ? `${cleaned}。` : '';
-    }
     if (!anonymize) return text;
     if (givenName) {
       return text.split('〇〇').join(givenName).split('○○').join(givenName);
     }
-    // 若老師尚未填入學生姓名，溫和去掉佔位符開頭
     return text.replace(/^[〇○]{2}(是個|是一個|為人)?/u, '').replace(/[〇○]{2}/gu, '你');
+  }
+
+  function parseDualCommentReply(rawText, promptCtx) {
+    const cleaned = String(rawText || '').trim();
+    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try {
+        const parsed = JSON.parse(jsonMatch[0]);
+        if (parsed && (parsed.comment || parsed.fourChar)) {
+          return {
+            comment: restoreStudentName(String(parsed.comment || '').trim(), promptCtx),
+            fourChar: normalizeFourCharOutput(parsed.fourChar || '')
+          };
+        }
+      } catch {}
+    }
+    // 若模型未照 JSON 格式回傳，保底將原文作為長評語
+    return {
+      comment: restoreStudentName(cleaned, promptCtx),
+      fourChar: ''
+    };
   }
 
   const FALLBACK_MODEL_CHAIN = [
@@ -1499,23 +1560,55 @@
     const origText = btnEl ? btnEl.textContent : '';
     if (btnEl) {
       btnEl.disabled = true;
-      btnEl.textContent = '生成中...';
+      btnEl.textContent = '優化中...';
     }
 
     try {
       const promptCtx = buildStudentPrompt(seat);
-      const rawComment = await callGeminiApi(promptCtx.systemPrompt, promptCtx.userPrompt);
-      const comment = restoreStudentName(rawComment, promptCtx);
-      st.comment = comment;
+      const rawReply = await callGeminiApi(promptCtx.systemPrompt, promptCtx.userPrompt);
+      const { comment, fourChar } = parseDualCommentReply(rawReply, promptCtx);
+      if (comment) st.comment = comment;
+      if (fourChar) st.fourCharComment = fourChar;
       saveState();
 
       const ta = document.querySelector(`textarea[data-comment-seat="${seat}"]`);
+      const fcInput = document.querySelector(`input[data-fourchar-seat="${seat}"]`);
       const counter = document.querySelector(`[data-char-count="${seat}"]`);
-      if (ta) ta.value = comment;
-      if (counter) counter.textContent = `${comment.length} 字`;
-      showToast(`${seat}號 評語已優化完成`);
+      if (ta) ta.value = st.comment || '';
+      if (fcInput) fcInput.value = st.fourCharComment || '';
+      if (counter) counter.textContent = `${(st.comment || '').length} 字`;
+      showToast(`${seat}號 兩種評語皆已優化完成`);
     } catch (err) {
-      showToast(`生成失敗：${err.message}`, 3600);
+      showToast(`優化失敗：${err.message}`, 3600);
+    } finally {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = origText;
+      }
+    }
+  }
+
+  async function generateSingleFourChar(seat, btnEl) {
+    const st = getStudent(seat);
+    if (!st) return;
+
+    const origText = btnEl ? btnEl.textContent : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '產生中...';
+    }
+
+    try {
+      const { systemPrompt, userPrompt } = buildFourCharOnlyPrompt(seat);
+      const rawReply = await callGeminiApi(systemPrompt, userPrompt);
+      st.fourCharComment = normalizeFourCharOutput(rawReply);
+      saveState();
+
+      const fcInput = document.querySelector(`input[data-fourchar-seat="${seat}"]`);
+      if (fcInput) fcInput.value = st.fourCharComment;
+      showToast(`${seat}號 四字箴言已更新`);
+    } catch (err) {
+      showToast(`產生四字評語失敗：${err.message}`, 3600);
     } finally {
       if (btnEl) {
         btnEl.disabled = false;
@@ -1533,10 +1626,10 @@
 
     const targets = [...state.students]
       .sort((a, b) => a.seat - b.seat)
-      .filter((s) => !(s.comment || '').trim());
+      .filter((s) => !(s.comment || '').trim() || !(s.fourCharComment || '').trim());
 
     if (targets.length === 0) {
-      showToast('所有座號都已有評語囉！如需重寫請點單筆「AI 生成」');
+      showToast('所有座號都已完成兩種評語囉！如需重寫請點單筆「✨ AI 優化評語」');
       return;
     }
 
@@ -1545,9 +1638,11 @@
     const bar = document.getElementById('batchProgressBar');
     const textEl = document.getElementById('batchProgressText');
     const btnBatch = document.getElementById('btnBatchGenerate');
+    const btnBatchFc = document.getElementById('btnBatchFourChar');
 
     wrap.hidden = false;
     btnBatch.disabled = true;
+    btnBatchFc.disabled = true;
     bar.max = targets.length;
     bar.value = 0;
 
@@ -1556,18 +1651,22 @@
 
     for (const st of targets) {
       if (batchAbortController.signal.aborted) break;
-      textEl.textContent = `正在生成 ${st.seat}號 評語（${doneCount + 1} / ${targets.length}）...`;
+      textEl.textContent = `正在優化 ${st.seat}號 評語（${doneCount + 1} / ${targets.length}）...`;
       try {
         const promptCtx = buildStudentPrompt(st.seat);
-        const rawComment = await callGeminiApi(promptCtx.systemPrompt, promptCtx.userPrompt, batchAbortController.signal);
-        const comment = restoreStudentName(rawComment, promptCtx);
-        st.comment = comment;
+        const rawReply = await callGeminiApi(promptCtx.systemPrompt, promptCtx.userPrompt, batchAbortController.signal);
+        const { comment, fourChar } = parseDualCommentReply(rawReply, promptCtx);
+        if (comment && !(st.comment || '').trim()) st.comment = comment;
+        else if (comment && !(st.fourCharComment || '').trim() && !(st.comment || '').trim()) st.comment = comment;
+        if (fourChar) st.fourCharComment = fourChar;
         saveState();
 
         const ta = document.querySelector(`textarea[data-comment-seat="${st.seat}"]`);
+        const fcInput = document.querySelector(`input[data-fourchar-seat="${st.seat}"]`);
         const counter = document.querySelector(`[data-char-count="${st.seat}"]`);
-        if (ta) ta.value = comment;
-        if (counter) counter.textContent = `${comment.length} 字`;
+        if (ta) ta.value = st.comment || '';
+        if (fcInput) fcInput.value = st.fourCharComment || '';
+        if (counter) counter.textContent = `${(st.comment || '').length} 字`;
       } catch (err) {
         if (err.name === 'AbortError') break;
         failCount++;
@@ -1575,7 +1674,6 @@
       }
       doneCount++;
       bar.value = doneCount;
-      // 禮貌間隔避免觸發免費層速率限制
       if (doneCount < targets.length && !batchAbortController.signal.aborted) {
         await new Promise((r) => setTimeout(r, 900));
       }
@@ -1583,15 +1681,86 @@
 
     wrap.hidden = true;
     btnBatch.disabled = false;
+    btnBatchFc.disabled = false;
     const cancelled = batchAbortController.signal.aborted;
     batchAbortController = null;
 
     if (cancelled) {
-      showToast(`已停止批次生成（已完成 ${doneCount - failCount} 筆）`);
+      showToast(`已停止批次優化（已完成 ${doneCount - failCount} 筆）`);
     } else if (failCount > 0) {
       showToast(`批次完成：成功 ${doneCount - failCount} 筆，失敗 ${failCount} 筆`, 3500);
     } else {
-      showToast(`已完成全部 ${doneCount} 位學生的 AI 評語！`);
+      showToast(`已完成全部 ${doneCount} 位學生的 AI 優化評語！`);
+    }
+  }
+
+  async function runBatchFourChar() {
+    if (!state.ai.apiKey?.trim()) {
+      showToast('請先到「設定」填入 Gemini API Key', 3000);
+      switchTab('settings');
+      return;
+    }
+
+    const targets = [...state.students]
+      .sort((a, b) => a.seat - b.seat)
+      .filter((s) => !(s.fourCharComment || '').trim());
+
+    if (targets.length === 0) {
+      showToast('所有座號都已有四字箴言評語囉！如需重產請點單筆「🏷️ 重產」');
+      return;
+    }
+
+    batchAbortController = new AbortController();
+    const wrap = document.getElementById('batchProgressWrap');
+    const bar = document.getElementById('batchProgressBar');
+    const textEl = document.getElementById('batchProgressText');
+    const btnBatch = document.getElementById('btnBatchGenerate');
+    const btnBatchFc = document.getElementById('btnBatchFourChar');
+
+    wrap.hidden = false;
+    btnBatch.disabled = true;
+    btnBatchFc.disabled = true;
+    bar.max = targets.length;
+    bar.value = 0;
+
+    let doneCount = 0;
+    let failCount = 0;
+
+    for (const st of targets) {
+      if (batchAbortController.signal.aborted) break;
+      textEl.textContent = `正在產生 ${st.seat}號 四字箴言（${doneCount + 1} / ${targets.length}）...`;
+      try {
+        const { systemPrompt, userPrompt } = buildFourCharOnlyPrompt(st.seat);
+        const rawReply = await callGeminiApi(systemPrompt, userPrompt, batchAbortController.signal);
+        st.fourCharComment = normalizeFourCharOutput(rawReply);
+        saveState();
+
+        const fcInput = document.querySelector(`input[data-fourchar-seat="${st.seat}"]`);
+        if (fcInput) fcInput.value = st.fourCharComment;
+      } catch (err) {
+        if (err.name === 'AbortError') break;
+        failCount++;
+        console.error(`座號 ${st.seat} 四字箴言失敗:`, err);
+      }
+      doneCount++;
+      bar.value = doneCount;
+      if (doneCount < targets.length && !batchAbortController.signal.aborted) {
+        await new Promise((r) => setTimeout(r, 900));
+      }
+    }
+
+    wrap.hidden = true;
+    btnBatch.disabled = false;
+    btnBatchFc.disabled = false;
+    const cancelled = batchAbortController.signal.aborted;
+    batchAbortController = null;
+
+    if (cancelled) {
+      showToast(`已停止批次產生（已完成 ${doneCount - failCount} 筆）`);
+    } else if (failCount > 0) {
+      showToast(`四字評語批次完成：成功 ${doneCount - failCount} 筆，失敗 ${failCount} 筆`, 3500);
+    } else {
+      showToast(`已完成全部 ${doneCount} 位學生的四字箴言評語！`);
     }
   }
 
@@ -1810,12 +1979,13 @@
 
   function buildCommentsExportMatrix() {
     const sorted = [...state.students].sort((a, b) => a.seat - b.seat);
-    const header = ['座號', '姓名', '老師初始評語', '期末評語', '字數'];
+    const header = ['座號', '姓名', '老師初始評語', '期末評語', '四字箴言評語', '評語字數'];
     const rows = sorted.map((st) => [
       pad2(st.seat),
       st.name || '',
       st.draftComment || '',
       st.comment || '',
+      st.fourCharComment || '',
       (st.comment || '').length
     ]);
     return { header, rows };
@@ -1833,12 +2003,12 @@
       if (ws[addr]) ws[addr].t = 's';
     }
     ws['!cols'] = [
-      { wch: 6 }, { wch: 10 }, { wch: 30 }, { wch: 70 }, { wch: 6 }
+      { wch: 6 }, { wch: 10 }, { wch: 28 }, { wch: 68 }, { wch: 26 }, { wch: 8 }
     ];
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, '期末評語');
     window.XLSX.writeFile(wb, filename);
-    showToast(`已匯出全班期末評語${state.ai.tone === 'fourchar' ? '（四字箴言）' : ''} Excel (.xlsx)`);
+    showToast('已匯出全班期末評語 Excel (.xlsx)');
   }
 
   function downloadCommentsCsv(header, rows, filename) {
@@ -1852,19 +2022,18 @@
 
   function exportCommentsExcel() {
     const { header, rows } = buildCommentsExportMatrix();
-    const hasAny = rows.some((r) => String(r[3]).trim().length > 0);
+    const hasAny = rows.some((r) => String(r[3]).trim().length > 0 || String(r[4]).trim().length > 0);
     if (!hasAny) {
-      showToast('目前尚未有任何已完成的期末評語可匯出');
+      showToast('目前尚未有任何已完成的期末評語或四字箴言可匯出');
       return;
     }
-    const suffix = state.ai.tone === 'fourchar' ? '_四字箴言' : '';
-    const filename = `${state.className}_期末評語${suffix}_${fileTimeStamp()}.xlsx`;
+    const filename = `${state.className}_期末評語_${fileTimeStamp()}.xlsx`;
     openExportPreview({
-      title: `👀 預覽：全班期末評語${state.ai.tone === 'fourchar' ? '（四字箴言）' : ''} Excel`,
+      title: '👀 預覽：全班期末評語（含四字箴言）Excel',
       filename,
       header,
       rows,
-      wideCols: [2, 3],
+      wideCols: [2, 3, 4],
       confirmLabel: '📥 確認下載 Excel (.xlsx)',
       onConfirm: () => downloadCommentsExcel(header, rows, filename)
     });
@@ -1872,14 +2041,13 @@
 
   function exportCommentsCsv() {
     const { header, rows } = buildCommentsExportMatrix();
-    const suffix = state.ai.tone === 'fourchar' ? '_四字箴言' : '';
-    const filename = `${state.className}_期末評語${suffix}_${fileTimeStamp()}.csv`;
+    const filename = `${state.className}_期末評語_${fileTimeStamp()}.csv`;
     openExportPreview({
-      title: `👀 預覽：全班期末評語${state.ai.tone === 'fourchar' ? '（四字箴言）' : ''} CSV`,
+      title: '👀 預覽：全班期末評語（含四字箴言）CSV',
       filename,
       header,
       rows,
-      wideCols: [2, 3],
+      wideCols: [2, 3, 4],
       confirmLabel: '📥 確認下載 CSV',
       onConfirm: () => downloadCommentsCsv(header, rows, filename)
     });
@@ -2190,7 +2358,6 @@
     });
     document.getElementById('aiTone').addEventListener('change', (e) => {
       state.ai.tone = e.target.value;
-      document.getElementById('aiMaxChars').disabled = e.target.value === 'fourchar';
       saveState();
     });
     document.getElementById('aiAnonymize').addEventListener('change', (e) => {
@@ -2199,13 +2366,14 @@
     });
 
     document.getElementById('btnBatchGenerate').addEventListener('click', runBatchGenerate);
+    document.getElementById('btnBatchFourChar').addEventListener('click', runBatchFourChar);
     document.getElementById('btnCancelBatch').addEventListener('click', () => {
       if (batchAbortController) batchAbortController.abort();
     });
     document.getElementById('btnExportCommentsExcel').addEventListener('click', exportCommentsExcel);
     document.getElementById('btnExportCommentsCsv').addEventListener('click', exportCommentsCsv);
 
-    // Comments list delegation (inline draft/comment edit & buttons)
+    // Comments list delegation (inline draft/comment/fourChar edit & buttons)
     const commentsList = document.getElementById('commentsList');
     commentsList.addEventListener('input', (e) => {
       if (e.target.matches('[data-draft-seat]')) {
@@ -2222,6 +2390,12 @@
           saveState();
           const counter = document.querySelector(`[data-char-count="${seat}"]`);
           if (counter) counter.textContent = `${st.comment.length} 字`;
+        }
+      } else if (e.target.matches('[data-fourchar-seat]')) {
+        const st = getStudent(Number(e.target.dataset.fourcharSeat));
+        if (st) {
+          st.fourCharComment = e.target.value;
+          saveState();
         }
       }
     });
@@ -2244,6 +2418,24 @@
             }
           });
         }
+        return;
+      }
+
+      const genFourCharBtn = e.target.closest('[data-gen-fourchar]');
+      if (genFourCharBtn) {
+        await generateSingleFourChar(Number(genFourCharBtn.dataset.genFourchar), genFourCharBtn);
+        return;
+      }
+
+      const copyFourCharBtn = e.target.closest('[data-copy-fourchar]');
+      if (copyFourCharBtn) {
+        const st = getStudent(Number(copyFourCharBtn.dataset.copyFourchar));
+        if (!st?.fourCharComment?.trim()) {
+          showToast('尚未輸入四字箴言評語');
+          return;
+        }
+        await navigator.clipboard.writeText(st.fourCharComment.trim());
+        showToast(`${st.seat}號 四字箴言已複製`);
         return;
       }
 
@@ -2377,6 +2569,7 @@
           studentId: studentId || prev?.studentId || '',
           draftComment: prev?.draftComment || '',
           comment: prev?.comment || '',
+          fourCharComment: prev?.fourCharComment || '',
           counselingSummary: prev?.counselingSummary || '',
           counselingDate: prev?.counselingDate || '',
           counselingTarget: prev?.counselingTarget || '學生'
