@@ -1148,9 +1148,10 @@
     const curChars = String(state.ai.maxChars || 160);
     document.getElementById('aiMaxChars').value = validChars.includes(curChars) ? curChars : '160';
 
-    const validTones = ['sandwich', 'graduation', 'concise'];
+    const validTones = ['sandwich', 'graduation', 'concise', 'fourchar'];
     const curTone = state.ai.tone || 'sandwich';
     document.getElementById('aiTone').value = validTones.includes(curTone) ? curTone : 'sandwich';
+    document.getElementById('aiMaxChars').disabled = curTone === 'fourchar';
     document.getElementById('aiAnonymize').checked = state.ai.anonymize !== false;
 
     const listEl = document.getElementById('commentsList');
@@ -1259,6 +1260,37 @@
       return entries.length ? entries.map(([k, v]) => `${k}(${v}次)`).join('、') : '無特別紀錄';
     };
 
+    const isFourChar = state.ai.tone === 'fourchar';
+    if (isFourChar) {
+      const usedCombos = state.students
+        .filter((s) => s.seat !== seat && s.comment && s.comment.includes('，'))
+        .map((s) => s.comment.trim())
+        .slice(0, 12);
+
+      const systemPrompt =
+        '你是一位溫暖細心的台灣國小班級導師，擅長撰寫精煉貼切的「四字箴言」期末評語（繁體中文）。' +
+        '請嚴格遵守輸出格式：只輸出 4 組四字短語，每組之間用全形逗號「，」隔開，結尾加上全形句號「。」。' +
+        '不要加上學生姓名、座號、「評語：」、引號、換行或任何額外說明。';
+
+      const userPrompt = [
+        '請根據老師輸入的初始評語與平時紀錄，為該生撰寫「四字箴言」版期末評語：',
+        `- 老師輸入的初始評語／觀察重點：${st?.draftComment?.trim() ? sanitizeText(st.draftComment.trim()) : '（老師未填初稿，請主要依據下方平時紀錄撰寫；若也無紀錄，請撰寫 4 組正向鼓勵的四字評語）'}`,
+        `- 平時正向標籤統計：${formatCountMap(posTagCounts)}`,
+        `- 平時待改進標籤統計：${formatCountMap(negTagCounts)}`,
+        details.length > 0 ? `- 平時日常紀錄參考：\n${details.slice(-12).join('\n')}` : '',
+        usedCombos.length > 0 ? `- 同班已使用過的組合（請盡量變化用詞避免雷同）：${usedCombos.join('／')}` : '',
+        '',
+        '嚴格規則：',
+        '1. 必須剛好 4 組，每一組必須「剛好 4 個中文字」（例如：溫和有禮，樂於助人，字跡工整，宜更專注。）。',
+        '2. 盡量以「正面、肯定」的四字箴言為主（3～4 組正面）。',
+        '3. 若有需要提醒的負面／待改進面向，**最多只能放 1 組**，且用詞需溫和委婉、家長可接受（例如：尚須專注、有待細心、宜多傾聽、需更主動、多加練習）；若沒有明顯待改進之處，4 組全數用正面評語。',
+        '4. 每組之間只用全形逗號「，」隔開，最後加上全形句號「。」。',
+        '5. 不要出現學生姓名、〇〇、座號或任何說明文字。'
+      ].filter(Boolean).join('\n');
+
+      return { systemPrompt, userPrompt, anonymize, givenName, tone: 'fourchar' };
+    }
+
     const toneInstructions = {
       sandwich:
         '採用「三明治法＋白話名言佳句」（一般學期版）：1. 開頭親切肯定個性優點、日常亮點或才藝；2. 中段以「若能在……」「希望你能……」等委婉溫和語氣提出具體成長建議；3. 自然融入一句現代白話、國小生一看就懂的鼓勵名言或生活佳句（絕不使用艱澀文言文或古文）；4. 結尾給予溫暖具體的期許與加油。',
@@ -1304,11 +1336,19 @@
       '3. 所有待改進項目請以委婉正向的「若能……」「期許你……」轉化，切勿直接指責。'
     ].filter(Boolean).join('\n');
 
-    return { systemPrompt, userPrompt, anonymize, givenName };
+    return { systemPrompt, userPrompt, anonymize, givenName, tone: state.ai.tone || 'sandwich' };
   }
 
-  function restoreStudentName(text, { anonymize, givenName }) {
+  function restoreStudentName(text, { anonymize, givenName, tone }) {
     if (!text) return '';
+    if (tone === 'fourchar') {
+      const cleaned = text
+        .replace(/["'「」『』\s]/g, '')
+        .replace(/[,、]/g, '，')
+        .replace(/[。！!；;]+$/g, '')
+        .replace(/^，+|，+$/g, '');
+      return cleaned ? `${cleaned}。` : '';
+    }
     if (!anonymize) return text;
     if (givenName) {
       return text.split('〇〇').join(givenName).split('○○').join(givenName);
@@ -1766,8 +1806,9 @@
     ];
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, '期末評語');
-    window.XLSX.writeFile(wb, `${state.className}_期末評語_${stamp}.xlsx`);
-    showToast('已匯出全班期末評語 Excel (.xlsx)');
+    const suffix = state.ai.tone === 'fourchar' ? '_四字箴言' : '';
+    window.XLSX.writeFile(wb, `${state.className}_期末評語${suffix}_${stamp}.xlsx`);
+    showToast(`已匯出全班期末評語${state.ai.tone === 'fourchar' ? '（四字箴言）' : ''} Excel (.xlsx)`);
   }
 
   function exportCommentsCsv() {
@@ -1777,7 +1818,8 @@
       ...rows.map((r) => r.map(csvCell).join(','))
     ].join('\r\n');
     const stamp = fileTimeStamp();
-    downloadFile(`${state.className}_期末評語_${stamp}.csv`, csv, 'text/csv;charset=utf-8');
+    const suffix = state.ai.tone === 'fourchar' ? '_四字箴言' : '';
+    downloadFile(`${state.className}_期末評語${suffix}_${stamp}.csv`, csv, 'text/csv;charset=utf-8');
     showToast('已匯出期末評語 CSV');
   }
 
@@ -2078,6 +2120,7 @@
     });
     document.getElementById('aiTone').addEventListener('change', (e) => {
       state.ai.tone = e.target.value;
+      document.getElementById('aiMaxChars').disabled = e.target.value === 'fourchar';
       saveState();
     });
     document.getElementById('aiAnonymize').addEventListener('change', (e) => {

@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=16">
+  <link rel="stylesheet" href="./styles.css?v=17">
 </head>
 <body>
   <header class="app-header">
@@ -158,6 +158,7 @@
                 <option value="sandwich" selected>三明治法＋名言佳句（一般學期）</option>
                 <option value="graduation">三明治法＋名言佳句（畢業／升國中祝福）</option>
                 <option value="concise">精簡溫和三明治法（約百字）</option>
+                <option value="fourchar">四字箴言（4組，逗號分隔＋句號）</option>
               </select>
             </label>
           </div>
@@ -290,7 +291,7 @@
       <div class="settings-card">
         <h2>本機資料備份與系統更新</h2>
         <p class="helper-text">
-          目前版本：<strong>v16</strong>。所有資料皆存於本機瀏覽器，建議定期匯出 JSON 備份檔保存。「檢查更新」僅會重載程式畫面，<strong>不會刪除你的任何紀錄</strong>。
+          目前版本：<strong>v17</strong>。所有資料皆存於本機瀏覽器，建議定期匯出 JSON 備份檔保存。「檢查更新」僅會重載程式畫面，<strong>不會刪除你的任何紀錄</strong>。
         </p>
         <div class="action-wrap">
           <button type="button" id="btnForceUpdateApp" class="btn btn-secondary btn-sm">🔄 檢查並更新版本</button>
@@ -495,6 +496,7 @@
             <li>切換到「✨ 彙整 → 🌟 期末評語優化」，先在「<strong>老師初始評語／重點</strong>」寫下幾句觀察或關鍵字（平時的日常紀錄也會一併提供 AI 參考）。</li>
             <li>按下「<strong>✨ AI 三明治優化＋名言佳句</strong>」，AI 會以「肯定優點 → 委婉建議 → 貼合特質的名言佳句 → 溫暖祝福」的結構潤飾成自然流暢的評語（亦支援「畢業／升國中祝福」風格）。</li>
             <li>開啟「<strong>去識別化保護</strong>」時，送給 AI 會自動以「〇〇」代替姓名，回傳後於本機自動還原成學生名字（去姓親切稱呼），兼顧隱私與溫度。</li>
+            <li>另提供「<strong>四字箴言</strong>」風格：每位學生產生 4 組四字評語，以逗號分隔、句號結尾（以正面為主，待改進最多 1 組），同樣可一鍵匯出 Excel。</li>
             <li>全班完成後按「<strong>📥 匯出全班評語 Excel (.xlsx)</strong>」，即可開啟 Excel 直接複製貼上至校務系統。</li>
           </ul>
         </details>
@@ -549,6 +551,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="./app.js?v=16" defer></script>
+  <script src="./app.js?v=17" defer></script>
 </body>
 </html>
