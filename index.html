@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=17">
+  <link rel="stylesheet" href="./styles.css?v=18">
 </head>
 <body>
   <header class="app-header">
@@ -291,7 +291,7 @@
       <div class="settings-card">
         <h2>本機資料備份與系統更新</h2>
         <p class="helper-text">
-          目前版本：<strong>v17</strong>。所有資料皆存於本機瀏覽器，建議定期匯出 JSON 備份檔保存。「檢查更新」僅會重載程式畫面，<strong>不會刪除你的任何紀錄</strong>。
+          目前版本：<strong>v18</strong>。所有資料皆存於本機瀏覽器，建議定期匯出 JSON 備份檔保存。「檢查更新」僅會重載程式畫面，<strong>不會刪除你的任何紀錄</strong>。
         </p>
         <div class="action-wrap">
           <button type="button" id="btnForceUpdateApp" class="btn btn-secondary btn-sm">🔄 檢查並更新版本</button>
@@ -534,6 +534,26 @@
     </div>
   </dialog>
 
+  <!-- Modal 5：匯出預覽 -->
+  <dialog id="exportPreviewDialog" class="app-dialog app-dialog-wide" closedby="any" aria-labelledby="exportPreviewTitle">
+    <div class="dialog-content">
+      <div class="dialog-header">
+        <h1 id="exportPreviewTitle">👀 匯出內容預覽</h1>
+        <button type="button" class="dialog-close-btn" data-close-dialog="exportPreviewDialog" aria-label="關閉">✕</button>
+      </div>
+      <div class="dialog-body">
+        <p id="exportPreviewMeta" class="helper-text" style="margin-bottom:0;"></p>
+        <div class="preview-table-wrap">
+          <table id="exportPreviewTable" class="preview-table"></table>
+        </div>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-ghost" data-close-dialog="exportPreviewDialog">返回修改</button>
+        <button type="button" id="btnConfirmExport" class="btn btn-primary">📥 確認下載檔案</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- 晤談對象建議清單 -->
   <datalist id="interviewTargetOptions">
     <option value="學生"></option>
@@ -551,6 +571,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="./app.js?v=17" defer></script>
+  <script src="./app.js?v=18" defer></script>
 </body>
 </html>

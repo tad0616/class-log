@@ -877,6 +877,66 @@ button:focus-visible {
   margin-bottom: 10px;
 }
 
+/* Export Preview Dialog & Table */
+dialog.app-dialog-wide {
+  width: min(920px, calc(100vw - 24px));
+  max-height: min(88dvh, 760px);
+}
+
+.preview-table-wrap {
+  width: 100%;
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  max-height: 55dvh;
+}
+
+.preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.preview-table th,
+.preview-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.preview-table th:last-child,
+.preview-table td:last-child {
+  border-right: none;
+}
+
+.preview-table tr:last-child td {
+  border-bottom: none;
+}
+
+.preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.preview-table tbody tr:nth-child(even) {
+  background: light-dark(#f8fafc, #151c29);
+}
+
+.preview-table td.preview-col-wide {
+  min-width: 240px;
+  white-space: pre-wrap;
+}
+
 .action-wrap {
   display: flex;
   flex-wrap: wrap;

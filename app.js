@@ -1690,20 +1690,28 @@
     return { header, rows, exportedRecords };
   }
 
-  function exportBcardTainanExcel() {
-    const { header, rows, exportedRecords } = buildBcardTainanMatrix();
-    if (rows.length === 0) {
-      showToast('沒有符合條件的輔導 B 卡可匯出（若要重匯，請取消勾選「僅匯出尚未匯出」）', 3200);
-      return;
-    }
-    const stamp = fileTimeStamp();
+  let pendingExportAction = null;
 
+  function openExportPreview({ title, filename, header, rows, confirmLabel = '📥 確認下載', wideCols = [], onConfirm }) {
+    const dialog = document.getElementById('exportPreviewDialog');
+    document.getElementById('exportPreviewTitle').textContent = title;
+    document.getElementById('exportPreviewMeta').textContent = `檔名：${filename}　｜　共 ${rows.length} 筆資料（確認無誤後再點下方下載）`;
+    document.getElementById('btnConfirmExport').textContent = confirmLabel;
+
+    const thead = `<thead><tr>${header.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`;
+    const tbody = `<tbody>${rows.map((r) => `<tr>${r.map((cell, ci) => `<td class="${wideCols.includes(ci) ? 'preview-col-wide' : ''}">${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    document.getElementById('exportPreviewTable').innerHTML = thead + tbody;
+
+    pendingExportAction = onConfirm;
+    dialog.showModal();
+  }
+
+  function downloadBcardTainanExcel(header, rows, exportedRecords, filename) {
     if (typeof window.XLSX === 'undefined') {
       showToast('離線模式無法載入 Excel 元件，已改用同格式 CSV 匯出', 3000);
-      exportBcardTainanCsv();
+      downloadBcardTainanCsv(header, rows, exportedRecords, filename.replace(/\.xlsx$/, '.csv'));
       return;
     }
-
     const ws = window.XLSX.utils.aoa_to_sheet([header, ...rows]);
     for (let r = 1; r <= rows.length; r++) {
       for (const c of [2, 3, 4, 6]) {
@@ -1717,12 +1725,43 @@
     ];
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, '輔導紀錄');
-    window.XLSX.writeFile(wb, `${state.className}_台南市輔導紀錄_${stamp}.xlsx`);
+    window.XLSX.writeFile(wb, filename);
 
     for (const b of exportedRecords) b.exported = true;
     saveState();
     renderBcardSubtab();
     showToast(`已匯出 ${rows.length} 筆台南市輔導 Excel (.xlsx)`);
+  }
+
+  function downloadBcardTainanCsv(header, rows, exportedRecords, filename) {
+    const csv = '\uFEFF' + [
+      header.map(csvCell).join(','),
+      ...rows.map((r) => r.map(csvCell).join(','))
+    ].join('\r\n');
+    downloadFile(filename, csv, 'text/csv;charset=utf-8');
+
+    for (const b of exportedRecords) b.exported = true;
+    saveState();
+    renderBcardSubtab();
+    showToast(`已匯出 ${rows.length} 筆台南市輔導 CSV`);
+  }
+
+  function exportBcardTainanExcel() {
+    const { header, rows, exportedRecords } = buildBcardTainanMatrix();
+    if (rows.length === 0) {
+      showToast('沒有符合條件的輔導 B 卡可匯出（若要重匯，請取消勾選「僅匯出尚未匯出」）', 3200);
+      return;
+    }
+    const filename = `${state.className}_台南市輔導紀錄_${fileTimeStamp()}.xlsx`;
+    openExportPreview({
+      title: '👀 預覽：台南市輔導紀錄 Excel',
+      filename,
+      header,
+      rows,
+      wideCols: [8],
+      confirmLabel: '📥 確認下載 Excel (.xlsx)',
+      onConfirm: () => downloadBcardTainanExcel(header, rows, exportedRecords, filename)
+    });
   }
 
   function exportBcardTainanCsv() {
@@ -1731,17 +1770,16 @@
       showToast('沒有符合條件的輔導 B 卡可匯出（若要重匯，請取消勾選「僅匯出尚未匯出」）', 3200);
       return;
     }
-    const csv = '\uFEFF' + [
-      header.map(csvCell).join(','),
-      ...rows.map((r) => r.map(csvCell).join(','))
-    ].join('\r\n');
-    const stamp = fileTimeStamp();
-    downloadFile(`${state.className}_台南市輔導紀錄_${stamp}.csv`, csv, 'text/csv;charset=utf-8');
-
-    for (const b of exportedRecords) b.exported = true;
-    saveState();
-    renderBcardSubtab();
-    showToast(`已匯出 ${rows.length} 筆台南市輔導 CSV`);
+    const filename = `${state.className}_台南市輔導紀錄_${fileTimeStamp()}.csv`;
+    openExportPreview({
+      title: '👀 預覽：台南市輔導紀錄 CSV',
+      filename,
+      header,
+      rows,
+      wideCols: [8],
+      confirmLabel: '📥 確認下載 CSV',
+      onConfirm: () => downloadBcardTainanCsv(header, rows, exportedRecords, filename)
+    });
   }
 
   function exportLogsCsv() {
@@ -1783,17 +1821,10 @@
     return { header, rows };
   }
 
-  function exportCommentsExcel() {
-    const { header, rows } = buildCommentsExportMatrix();
-    const hasAny = rows.some((r) => String(r[3]).trim().length > 0);
-    if (!hasAny) {
-      showToast('目前尚未有任何已完成的期末評語可匯出');
-      return;
-    }
-    const stamp = fileTimeStamp();
+  function downloadCommentsExcel(header, rows, filename) {
     if (typeof window.XLSX === 'undefined') {
       showToast('離線模式無法載入 Excel 元件，已改用 CSV 匯出', 3000);
-      exportCommentsCsv();
+      downloadCommentsCsv(header, rows, filename.replace(/\.xlsx$/, '.csv'));
       return;
     }
     const ws = window.XLSX.utils.aoa_to_sheet([header, ...rows]);
@@ -1806,21 +1837,52 @@
     ];
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, '期末評語');
-    const suffix = state.ai.tone === 'fourchar' ? '_四字箴言' : '';
-    window.XLSX.writeFile(wb, `${state.className}_期末評語${suffix}_${stamp}.xlsx`);
+    window.XLSX.writeFile(wb, filename);
     showToast(`已匯出全班期末評語${state.ai.tone === 'fourchar' ? '（四字箴言）' : ''} Excel (.xlsx)`);
   }
 
-  function exportCommentsCsv() {
-    const { header, rows } = buildCommentsExportMatrix();
+  function downloadCommentsCsv(header, rows, filename) {
     const csv = '\uFEFF' + [
       header.map(csvCell).join(','),
       ...rows.map((r) => r.map(csvCell).join(','))
     ].join('\r\n');
-    const stamp = fileTimeStamp();
-    const suffix = state.ai.tone === 'fourchar' ? '_四字箴言' : '';
-    downloadFile(`${state.className}_期末評語${suffix}_${stamp}.csv`, csv, 'text/csv;charset=utf-8');
+    downloadFile(filename, csv, 'text/csv;charset=utf-8');
     showToast('已匯出期末評語 CSV');
+  }
+
+  function exportCommentsExcel() {
+    const { header, rows } = buildCommentsExportMatrix();
+    const hasAny = rows.some((r) => String(r[3]).trim().length > 0);
+    if (!hasAny) {
+      showToast('目前尚未有任何已完成的期末評語可匯出');
+      return;
+    }
+    const suffix = state.ai.tone === 'fourchar' ? '_四字箴言' : '';
+    const filename = `${state.className}_期末評語${suffix}_${fileTimeStamp()}.xlsx`;
+    openExportPreview({
+      title: `👀 預覽：全班期末評語${state.ai.tone === 'fourchar' ? '（四字箴言）' : ''} Excel`,
+      filename,
+      header,
+      rows,
+      wideCols: [2, 3],
+      confirmLabel: '📥 確認下載 Excel (.xlsx)',
+      onConfirm: () => downloadCommentsExcel(header, rows, filename)
+    });
+  }
+
+  function exportCommentsCsv() {
+    const { header, rows } = buildCommentsExportMatrix();
+    const suffix = state.ai.tone === 'fourchar' ? '_四字箴言' : '';
+    const filename = `${state.className}_期末評語${suffix}_${fileTimeStamp()}.csv`;
+    openExportPreview({
+      title: `👀 預覽：全班期末評語${state.ai.tone === 'fourchar' ? '（四字箴言）' : ''} CSV`,
+      filename,
+      header,
+      rows,
+      wideCols: [2, 3],
+      confirmLabel: '📥 確認下載 CSV',
+      onConfirm: () => downloadCommentsCsv(header, rows, filename)
+    });
   }
 
   function exportJsonBackup() {
@@ -1874,6 +1936,14 @@
     // Bottom nav
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Confirm export from preview dialog
+    document.getElementById('btnConfirmExport').addEventListener('click', () => {
+      const action = pendingExportAction;
+      pendingExportAction = null;
+      document.getElementById('exportPreviewDialog').close('confirm');
+      if (typeof action === 'function') action();
     });
 
     // Header toggles
